@@ -21,10 +21,16 @@ from cache import _get_redis
 from db import get_session
 from app.models import ChatRequest, ChatResponse, ConversationData, FeedbackRequest, FeedbackResponse
 from app.agent import _llm, langfuse_client
+from app.config import settings
 from app.graph import chat_graph
 from app.limiter import limiter
 
 router = APIRouter()
+
+# A callable (not a plain string) so the deployed demo can tighten
+# CHAT_RATE_LIMIT via an env var without touching code — slowapi reads
+# this at request time, not at decoration time.
+_chat_rate_limit = lambda: settings.chat_rate_limit
 
 
 def _authenticated_user_id(request: Request) -> int | None:
@@ -76,7 +82,7 @@ async def get_or_create_conversation(session_id: str) -> ConversationData:
 
 
 @router.post("/chat")
-@limiter.limit("20/minute")
+@limiter.limit(_chat_rate_limit)
 async def chat(request: Request, body: ChatRequest) -> ChatResponse:
     try:
         user_id = _authenticated_user_id(request)
@@ -168,7 +174,7 @@ async def chat(request: Request, body: ChatRequest) -> ChatResponse:
 
 
 @router.post("/chat/stream")
-@limiter.limit("20/minute")
+@limiter.limit(_chat_rate_limit)
 async def chat_stream(request: Request, body: ChatRequest) -> StreamingResponse:
     user_id = _authenticated_user_id(request)
     conversation_key = _conversation_key(body.session_id, user_id)

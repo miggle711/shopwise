@@ -26,6 +26,7 @@ class Settings(BaseSettings):
     jwt_secret_key: str
     jwt_algorithm: str = "HS256"
     jwt_expiry_minutes: int = 60 * 24 * 7  # 1 week
+    chat_rate_limit: str = "20/minute"  # tightened via env var on the public demo deploy
 
     class Config:
         env_file = str(_ENV_FILE)
