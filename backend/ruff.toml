@@ -1,0 +1,11 @@
+target-version = "py311"
+
+[lint]
+# Correctness only (pycodestyle errors, pyflakes). Style rules are left out on
+# purpose so a lint failure in CI always means a likely bug, not a taste call.
+select = ["E4", "E7", "E9", "F"]
+
+[lint.per-file-ignores]
+# These modules put the backend directory on sys.path before importing the
+# top-level modules (db, search, auth, ...), so their imports can't be first.
+"app/**" = ["E402"]

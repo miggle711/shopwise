@@ -11,7 +11,6 @@ the cart routes).
 
 import uuid
 
-import pytest
 import pytest_asyncio
 from sqlalchemy import event, select
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine

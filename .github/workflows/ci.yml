@@ -1,0 +1,50 @@
+name: Lint and frontend
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      # Pinned: ruff's default rule set changes between releases, and rules are
+      # chosen explicitly in backend/ruff.toml.
+      - name: Install ruff
+        run: pip install ruff==0.17.6
+
+      - name: Lint backend
+        run: ruff check backend
+
+  frontend:
+    runs-on: ubuntu-latest
+
+    defaults:
+      run:
+        working-directory: frontend/chatbot-ui
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/chatbot-ui/package-lock.json
+
+      # Same flag as both Dockerfiles: the lockfile doesn't resolve optional
+      # peer deps, so a plain `npm ci` rejects it.
+      - name: Install dependencies
+        run: npm ci --legacy-peer-deps
+
+      - name: Build
+        run: npm run build
