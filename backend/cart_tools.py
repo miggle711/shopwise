@@ -1,6 +1,6 @@
 import json
 import logging
-from typing import Annotated
+from typing import Annotated, Optional
 
 from langchain_core.tools import InjectedToolArg, StructuredTool
 from pydantic import BaseModel, Field
@@ -8,7 +8,7 @@ from sqlalchemy import select
 
 from db import get_session
 from models_db import Cart, CartItem, Product
-from session_identity import get_or_create_shadow_user
+from session_identity import get_acting_user
 
 logger = logging.getLogger(__name__)
 
@@ -57,7 +57,7 @@ async def _cart_summary(session, user_id: int) -> dict:
     return {"items": items, "total": round(total, 2)}
 
 
-async def add_to_cart_impl(product_id: str, quantity: int = 1, *, session_id: Annotated[str, InjectedToolArg]) -> str:
+async def add_to_cart_impl(product_id: str, quantity: int = 1, *, session_id: Annotated[str, InjectedToolArg], user_id: Annotated[Optional[int], InjectedToolArg] = None) -> str:
     try:
         if quantity <= 0:
             return json.dumps({"error": "Quantity must be a positive number"})
@@ -67,7 +67,7 @@ async def add_to_cart_impl(product_id: str, quantity: int = 1, *, session_id: An
             if product is None:
                 return json.dumps({"error": "Product not found"})
 
-            user = await get_or_create_shadow_user(session, session_id)
+            user = await get_acting_user(session, session_id=session_id, user_id=user_id)
             cart = await _get_or_create_cart(session, user.id)
 
             result = await session.execute(
@@ -89,10 +89,10 @@ async def add_to_cart_impl(product_id: str, quantity: int = 1, *, session_id: An
         return json.dumps({"error": str(e)})
 
 
-async def view_cart_impl(*, session_id: Annotated[str, InjectedToolArg]) -> str:
+async def view_cart_impl(*, session_id: Annotated[str, InjectedToolArg], user_id: Annotated[Optional[int], InjectedToolArg] = None) -> str:
     try:
         async with get_session() as session:
-            user = await get_or_create_shadow_user(session, session_id)
+            user = await get_acting_user(session, session_id=session_id, user_id=user_id)
             summary = await _cart_summary(session, user.id)
             await session.commit()
         return json.dumps(summary)
@@ -101,10 +101,10 @@ async def view_cart_impl(*, session_id: Annotated[str, InjectedToolArg]) -> str:
         return json.dumps({"error": str(e)})
 
 
-async def remove_from_cart_impl(product_id: str, *, session_id: Annotated[str, InjectedToolArg]) -> str:
+async def remove_from_cart_impl(product_id: str, *, session_id: Annotated[str, InjectedToolArg], user_id: Annotated[Optional[int], InjectedToolArg] = None) -> str:
     try:
         async with get_session() as session:
-            user = await get_or_create_shadow_user(session, session_id)
+            user = await get_acting_user(session, session_id=session_id, user_id=user_id)
             cart = await _get_or_create_cart(session, user.id)
 
             result = await session.execute(
@@ -126,13 +126,13 @@ async def remove_from_cart_impl(product_id: str, *, session_id: Annotated[str, I
         return json.dumps({"error": str(e)})
 
 
-async def update_quantity_impl(product_id: str, quantity: int, *, session_id: Annotated[str, InjectedToolArg]) -> str:
+async def update_quantity_impl(product_id: str, quantity: int, *, session_id: Annotated[str, InjectedToolArg], user_id: Annotated[Optional[int], InjectedToolArg] = None) -> str:
     try:
         if quantity <= 0:
             return json.dumps({"error": "Quantity must be a positive number"})
 
         async with get_session() as session:
-            user = await get_or_create_shadow_user(session, session_id)
+            user = await get_acting_user(session, session_id=session_id, user_id=user_id)
             cart = await _get_or_create_cart(session, user.id)
 
             result = await session.execute(

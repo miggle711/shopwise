@@ -27,6 +27,23 @@ async def get_or_create_shadow_user(session: AsyncSession, session_id: str) -> U
     return user
 
 
+async def get_acting_user(session: AsyncSession, *, session_id: str, user_id: int | None) -> User:
+    """Resolves the acting user from an already-verified user_id (taken from
+    a validated JWT, never from the client body), falling back to the guest
+    shadow user keyed by session_id.
+
+    For callers that no longer have the request, like the agent's cart and
+    order tools, which only receive what the chat route injected.
+    """
+    if user_id is not None:
+        user = await session.get(User, user_id)
+        if user is not None:
+            return user
+        logger.warning("Valid JWT for nonexistent user_id=%s; falling back to guest identity", user_id)
+
+    return await get_or_create_shadow_user(session, session_id)
+
+
 async def resolve_user(session: AsyncSession, *, authorization_header: str | None, session_id: str) -> User:
     """Resolves the acting identity for a request: a real logged-in user if
     a valid JWT is present in authorization_header, otherwise the existing
@@ -38,12 +55,5 @@ async def resolve_user(session: AsyncSession, *, authorization_header: str | Non
     real accounts.
     """
     token = extract_bearer_token(authorization_header)
-    if token is not None:
-        user_id = decode_access_token(token)
-        if user_id is not None:
-            user = await session.get(User, user_id)
-            if user is not None:
-                return user
-            logger.warning("Valid JWT for nonexistent user_id=%s; falling back to guest identity", user_id)
-
-    return await get_or_create_shadow_user(session, session_id)
+    user_id = decode_access_token(token) if token is not None else None
+    return await get_acting_user(session, session_id=session_id, user_id=user_id)

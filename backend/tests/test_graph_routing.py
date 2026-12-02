@@ -181,12 +181,53 @@ async def test_product_tools_node_injects_session_id_for_marked_tools(mocker):
         "product_messages": [ai_message],
         "tool_calls": [],
         "session_id": "session-123",
+        "user_id": 7,
     }
     await graph.product_tools_node(state)
 
     mock_tool.ainvoke.assert_called_once_with(
-        {"product_id": "p1", "session_id": "session-123"}, config=None
+        {"product_id": "p1", "session_id": "session-123", "user_id": 7}, config=None
     )
+
+
+async def test_product_tools_node_injects_no_user_id_for_guests(mocker):
+    import app.graph as graph
+
+    mock_tool = mocker.Mock()
+    mock_tool._needs_session_id = True
+    mock_tool.ainvoke = AsyncMock(return_value="ok")
+    mocker.patch.object(graph, "_product_tool_map", {"view_cart": mock_tool})
+
+    ai_message = AIMessage(content="")
+    ai_message.tool_calls = [{"name": "view_cart", "args": {}, "id": "call_1"}]
+
+    await graph.product_tools_node(
+        {"product_messages": [ai_message], "tool_calls": [], "session_id": "guest-1"}
+    )
+
+    mock_tool.ainvoke.assert_called_once_with({"session_id": "guest-1", "user_id": None}, config=None)
+
+
+async def test_product_tools_node_overrides_model_supplied_identity(mocker):
+    """The model must not be able to choose whose cart a tool acts on, even
+    if it emits session_id/user_id in its own tool call args."""
+    import app.graph as graph
+
+    mock_tool = mocker.Mock()
+    mock_tool._needs_session_id = True
+    mock_tool.ainvoke = AsyncMock(return_value="ok")
+    mocker.patch.object(graph, "_product_tool_map", {"view_cart": mock_tool})
+
+    ai_message = AIMessage(content="")
+    ai_message.tool_calls = [
+        {"name": "view_cart", "args": {"session_id": "victim", "user_id": 999}, "id": "call_1"}
+    ]
+
+    await graph.product_tools_node(
+        {"product_messages": [ai_message], "tool_calls": [], "session_id": "mine", "user_id": 7}
+    )
+
+    mock_tool.ainvoke.assert_called_once_with({"session_id": "mine", "user_id": 7}, config=None)
 
 
 async def test_product_tools_node_handles_unknown_tool_name(mocker):

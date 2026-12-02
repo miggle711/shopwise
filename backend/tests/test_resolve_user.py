@@ -82,3 +82,35 @@ async def test_bearer_scheme_is_case_insensitive(session):
     resolved = await resolve_user(session, authorization_header=f"bearer {token}", session_id="irrelevant")
 
     assert resolved.id == real_user.id
+
+
+async def test_get_acting_user_prefers_user_id_over_session_id(session):
+    from session_identity import get_acting_user
+
+    guest = await get_or_create_shadow_user(session, "guest-session")
+    account = await get_or_create_shadow_user(session, "account")
+    await session.commit()
+
+    acting = await get_acting_user(session, session_id="guest-session", user_id=account.id)
+
+    assert acting.id == account.id
+    assert acting.id != guest.id
+
+
+async def test_get_acting_user_falls_back_to_guest_without_user_id(session):
+    from session_identity import get_acting_user
+
+    guest = await get_or_create_shadow_user(session, "guest-session")
+    await session.commit()
+
+    acting = await get_acting_user(session, session_id="guest-session", user_id=None)
+
+    assert acting.id == guest.id
+
+
+async def test_get_acting_user_falls_back_to_guest_for_a_deleted_user(session):
+    from session_identity import get_acting_user
+
+    acting = await get_acting_user(session, session_id="guest-session", user_id=99999)
+
+    assert acting.email == "session-guest-session@shadow.local"
