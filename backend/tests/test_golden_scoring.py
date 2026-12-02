@@ -184,3 +184,24 @@ def test_golden_dataset_is_scorable():
         assert i["expected_tool"] in {"query_products", "semantic_search"}, i["id"]
         if i["expected_tool"] == "query_products":
             assert i.get("expected_filters"), i["id"]
+
+
+def test_select_items_honors_every_limit_including_zero():
+    from run_golden_experiment import select_items
+
+    items = [1, 2, 3]
+    assert select_items(items, None) == [1, 2, 3]
+    assert select_items(items, 2) == [1, 2]
+    assert select_items(items, 0) == []
+
+
+def test_limit_argument_rejects_negative_values():
+    import argparse
+
+    import pytest
+
+    from run_golden_experiment import non_negative_int
+
+    assert non_negative_int("0") == 0
+    with pytest.raises(argparse.ArgumentTypeError):
+        non_negative_int("-1")

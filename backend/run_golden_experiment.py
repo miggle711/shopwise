@@ -29,11 +29,23 @@ DATASET_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "golden_
 LANGFUSE_DATASET_NAME = "ecommerce-golden-set"
 
 
+def non_negative_int(value):
+    n = int(value)
+    if n < 0:
+        raise argparse.ArgumentTypeError("must be 0 or greater")
+    return n
+
+
+def select_items(items, limit):
+    # `if limit:` would treat 0 as "no limit" and run the whole dataset.
+    return items if limit is None else items[:limit]
+
+
 def parse_args():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--dataset", default=DATASET_PATH, help="path to the golden dataset JSON")
     p.add_argument("--output", default="golden_results.json", help="where to write scores")
-    p.add_argument("--limit", type=int, default=None, help="only run the first N items")
+    p.add_argument("--limit", type=non_negative_int, default=None, help="only run the first N items")
     p.add_argument("--delay", type=float, default=2.0, help="seconds between items (rate limits)")
     p.add_argument("--resume", action="store_true", help="skip items already scored without error")
     p.add_argument("--langfuse", action="store_true", help="also log each run to the Langfuse dataset")
@@ -71,9 +83,7 @@ def get_langfuse_items():
 
 async def main():
     args = parse_args()
-    items = load_dataset(args.dataset)
-    if args.limit:
-        items = items[: args.limit]
+    items = select_items(load_dataset(args.dataset), args.limit)
 
     # Imported late so --help and the scoring module don't need the app stack.
     from app.graph import chat_graph
