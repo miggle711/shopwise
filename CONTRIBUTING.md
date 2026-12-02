@@ -35,6 +35,23 @@ pytest -m "not llm"
 
 `JWT_SECRET_KEY` must be set (any value) or the app config fails to load. CI sets a dummy one. Tests marked `llm` call a real model and need a real `GOOGLE_API_KEY`, so CI skips them.
 
+Lint the backend with [ruff](https://docs.astral.sh/ruff/), using the rules in `backend/ruff.toml` (correctness checks only, not style):
+
+```
+pip install ruff==0.17.6
+ruff check backend
+```
+
+Frontend, from `frontend/chatbot-ui`. Install with `--legacy-peer-deps`, like the Dockerfiles do:
+
+```
+npm ci --legacy-peer-deps
+npm run build
+npx ng test --watch=false
+```
+
+Use Node 22, as the Dockerfiles do. On newer Node versions several tests fail because `localStorage` is missing from the test environment. One test is also stale and currently fails (#104), so CI builds the frontend but doesn't run its tests yet.
+
 ## Branches and commits
 
 - Branch from a fresh `main`.
@@ -60,7 +77,7 @@ The description should show the change on real data, not just describe it:
 3. **After:** the same scenario with the new behaviour, from a real run where you can, not a hypothetical.
 4. **Tests:** what is covered and the suite result.
 
-`.github/workflows/backend-tests.yml` runs the backend tests on every PR and push to `main`. It mocks out Elasticsearch, Redis and the model, so passing it does not prove that search or agent behaviour still works. It does not build or test the frontend.
+CI runs on every PR and push to `main`. `.github/workflows/backend-tests.yml` runs the backend tests, and `.github/workflows/ci.yml` runs ruff on the backend and builds the frontend. The backend tests mock out Elasticsearch, Redis and the model, so passing them does not prove that search or agent behaviour still works.
 
 Before merging a change to search, prompts, the graph, or tools:
 
