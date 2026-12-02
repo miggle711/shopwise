@@ -1,0 +1,186 @@
+import json
+import os
+
+from golden_scoring import (
+    format_report,
+    load_dataset,
+    score_error,
+    score_item,
+    summarize,
+)
+
+DATASET_PATH = os.path.join(os.path.dirname(os.path.dirname(__file__)), "golden_dataset.json")
+
+
+def _item(**overrides):
+    base = {
+        "id": "g1",
+        "type": "exact_filter",
+        "input": "electronics under $20",
+        "expected_tool": "query_products",
+        "expected_filters": {"category": "Electronics", "price_max": 20},
+    }
+    base.update(overrides)
+    return base
+
+
+def _call(tool, **args):
+    return {"tool": tool, "args": args, "result": "{}"}
+
+
+def test_correct_tool_and_filters_pass():
+    s = score_item(_item(), [_call("query_products", category="Electronics", price_max=20.0)])
+    assert s["tool_correct"] is True
+    assert s["filters_correct"] is True
+    assert s["filter_problems"] == []
+
+
+def test_wrong_tool_fails_both_checks():
+    s = score_item(_item(), [_call("semantic_search", query="cheap electronics")])
+    assert s["tool_correct"] is False
+    assert s["filters_correct"] is False
+    assert "never called" in s["filter_problems"][0]
+
+
+def test_no_tool_calls_fails():
+    s = score_item(_item(), [])
+    assert s["tool_correct"] is False
+    assert s["filters_correct"] is False
+
+
+def test_extra_tool_calls_are_allowed_when_expected_tool_is_also_called():
+    calls = [
+        _call("list_categories"),
+        _call("query_products", category="Electronics", price_max=20),
+    ]
+    s = score_item(_item(), calls)
+    assert s["tool_correct"] is True
+    assert s["filters_correct"] is True
+
+
+def test_wrong_filter_value_is_reported():
+    s = score_item(_item(), [_call("query_products", category="Electronics", price_max=50)])
+    assert s["tool_correct"] is True
+    assert s["filters_correct"] is False
+    assert "price_max" in s["filter_problems"][0]
+
+
+def test_missing_filter_is_reported():
+    s = score_item(_item(), [_call("query_products", category="Electronics")])
+    assert s["filters_correct"] is False
+    assert "missing price_max" in s["filter_problems"][0]
+
+
+def test_unrequested_extra_filter_fails():
+    s = score_item(
+        _item(),
+        [_call("query_products", category="Electronics", price_max=20, rating_min=4.0)],
+    )
+    assert s["filters_correct"] is False
+    assert "unexpected rating_min" in s["filter_problems"][0]
+
+
+def test_none_args_are_treated_as_not_provided():
+    s = score_item(
+        _item(),
+        [_call("query_products", category="Electronics", price_max=20, price_min=None, search=None)],
+    )
+    assert s["filters_correct"] is True
+
+
+def test_category_match_is_case_insensitive():
+    s = score_item(_item(), [_call("query_products", category="electronics", price_max=20)])
+    assert s["filters_correct"] is True
+
+
+def test_keyword_filter_allows_extra_words_around_expected_term():
+    item = _item(expected_filters={"search": "camera"})
+    s = score_item(item, [_call("query_products", search="Camera equipment")])
+    assert s["filters_correct"] is True
+
+
+def test_keyword_filter_fails_when_expected_term_absent():
+    item = _item(expected_filters={"search": "camera"})
+    s = score_item(item, [_call("query_products", search="phone")])
+    assert s["filters_correct"] is False
+
+
+def test_best_attempt_is_credited_when_agent_retries():
+    calls = [
+        _call("query_products", category="Electronics", price_max=100),
+        _call("query_products", category="Electronics", price_max=20),
+    ]
+    s = score_item(_item(), calls)
+    assert s["filters_correct"] is True
+
+
+def test_semantic_item_has_no_filter_score():
+    item = {
+        "id": "g2",
+        "type": "semantic",
+        "input": "gift for a musician",
+        "expected_tool": "semantic_search",
+    }
+    s = score_item(item, [_call("semantic_search", query="gift for a musician")])
+    assert s["tool_correct"] is True
+    assert s["filters_correct"] is None
+
+
+def test_error_item_counts_as_failure_on_defined_checks():
+    s = score_error(_item(), "429 quota exceeded")
+    assert s["tool_correct"] is False
+    assert s["filters_correct"] is False
+    assert s["error"] == "429 quota exceeded"
+
+
+def test_error_on_semantic_item_has_no_filter_score():
+    item = {"id": "g2", "type": "semantic", "input": "x", "expected_tool": "semantic_search"}
+    s = score_error(item, "boom")
+    assert s["tool_correct"] is False
+    assert s["filters_correct"] is None
+
+
+def test_summary_overall_and_by_type():
+    scores = [
+        score_item(_item(id="a"), [_call("query_products", category="Electronics", price_max=20)]),
+        score_item(_item(id="b"), [_call("semantic_search", query="x")]),
+        score_item(
+            {"id": "c", "type": "semantic", "input": "y", "expected_tool": "semantic_search"},
+            [_call("semantic_search", query="y")],
+        ),
+    ]
+    summary = summarize(scores)
+    assert summary["items"] == 3
+    assert summary["tool_selection"] == {"passed": 2, "total": 3, "accuracy": 2 / 3}
+    # filters are only defined for the two exact_filter items
+    assert summary["filters"] == {"passed": 1, "total": 2, "accuracy": 0.5}
+    assert summary["by_type"]["semantic"]["tool_selection"]["passed"] == 1
+    assert summary["by_type"]["semantic"]["filters"]["total"] == 0
+
+
+def test_summary_counts_errors():
+    scores = [score_error(_item(), "boom")]
+    summary = summarize(scores)
+    assert summary["errors"] == 1
+    assert summary["tool_selection"]["accuracy"] == 0.0
+
+
+def test_report_lists_failures_and_is_serializable():
+    scores = [score_item(_item(), [_call("query_products", category="Electronics", price_max=50)])]
+    summary = summarize(scores)
+    report = format_report(scores, summary)
+    assert "Failures:" in report
+    assert "price_max" in report
+    json.dumps({"scores": scores, "summary": summary})
+
+
+def test_golden_dataset_is_scorable():
+    """Guards the dataset format the scorer depends on."""
+    items = load_dataset(DATASET_PATH)
+    assert items
+    ids = [i["id"] for i in items]
+    assert len(ids) == len(set(ids))
+    for i in items:
+        assert i["expected_tool"] in {"query_products", "semantic_search"}, i["id"]
+        if i["expected_tool"] == "query_products":
+            assert i.get("expected_filters"), i["id"]

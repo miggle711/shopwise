@@ -287,6 +287,22 @@ Used to manage the catalog directly, separate from chat-based search.
 - Langfuse tracing now uses explicit request-level spans in `chat.py`, plus child spans from `graph.py`, so every request produces a visible trace even when no product tools are called.
 - See [docs/decisions.md](docs/decisions.md) for why certain architecture choices were made (e.g. ConversationChain to AgentExecutor to LangGraph, LangSmith to Langfuse).
 
+## Scoring the Golden Dataset
+
+`backend/run_golden_experiment.py` runs each query in `backend/golden_dataset.json` through the real agent and checks the tool calls it made against the dataset's `expected_tool` and `expected_filters`. It reports tool-selection accuracy and filter accuracy overall and per query type, and writes every score to `backend/golden_results.json`. It reads the dataset from disk, so no Langfuse account is needed.
+
+It runs the real agent, so it needs the Docker stack up with the catalog seeded (see Getting Started), plus `GOOGLE_API_KEY` and `JWT_SECRET_KEY` set in `backend/.env`.
+
+```bash
+cd backend
+python run_golden_experiment.py --limit 3     # quick check first
+python run_golden_experiment.py               # all items
+python run_golden_experiment.py --resume      # continue after a quota error
+python run_golden_experiment.py --langfuse    # also log each run to the Langfuse dataset
+```
+
+A call counts as correct when the expected tool was called at least once. For `query_products` items, every expected filter must match and the call must not add a filter the user never asked for. Runs that raise (for example a quota error) count as failures, so they can't inflate accuracy. The scoring rules live in `backend/golden_scoring.py` and are unit tested without the agent stack.
+
 ## Evaluation Metrics
 
 1. tone-judge
