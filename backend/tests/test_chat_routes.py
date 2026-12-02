@@ -303,3 +303,41 @@ async def test_chat_route_passes_jwt_user_id_to_graph_not_the_body_session_id(mo
     assert response.status_code == 200
     state = invoke.call_args.args[0]
     assert state["user_id"] == 42
+
+
+@pytest.mark.anyio
+async def test_chat_stream_route_passes_jwt_user_id_to_graph_not_the_body_session_id(mocker, chat_test_app):
+    """Same guarantee as the /chat test above, for the separate streaming
+    code path: the graph gets the verified JWT's user_id, and a body
+    session_id naming someone else's guest session doesn't change that."""
+    from auth import create_access_token
+
+    app, chat_module = chat_test_app
+    mocker.patch.object(
+        chat_module, "get_or_create_conversation", return_value={"history": InMemoryChatMessageHistory()}
+    )
+    mocker.patch.object(chat_module, "get_session", return_value=MagicMock())
+    mocker.patch.object(chat_module, "load_preferences", return_value=None)
+    mocker.patch.object(chat_module, "maybe_summarise", return_value=(None, []))
+    mocker.patch.object(chat_module, "save_messages")
+    mocker.patch.object(chat_module.langfuse_client, "create_trace_id", return_value="trace-stream-auth")
+    mocker.patch.object(chat_module.langfuse_client, "start_as_current_span", side_effect=lambda **kw: _fake_span())
+    mocker.patch.object(chat_module.langfuse_client, "update_current_trace")
+    mocker.patch.object(chat_module, "CallbackHandler", return_value=object())
+    invoke = mocker.patch.object(
+        chat_module.chat_graph, "ainvoke", AsyncMock(return_value={"intent": "small_talk", "response": "ok"})
+    )
+
+    token = create_access_token(42)
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
+        response = await client.post(
+            "/chat/stream",
+            json={"session_id": "victim-guest-session", "message": "add the widget to my cart"},
+            headers={"Authorization": f"Bearer {token}"},
+        )
+
+    assert response.status_code == 200
+    assert "data: [DONE]" in response.text
+    state = invoke.call_args.args[0]
+    assert state["user_id"] == 42
