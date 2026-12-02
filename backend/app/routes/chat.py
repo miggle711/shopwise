@@ -30,7 +30,8 @@ router = APIRouter()
 # A callable (not a plain string) so the deployed demo can tighten
 # CHAT_RATE_LIMIT via an env var without touching code — slowapi reads
 # this at request time, not at decoration time.
-_chat_rate_limit = lambda: settings.chat_rate_limit
+def _chat_rate_limit() -> str:
+    return settings.chat_rate_limit
 
 
 def _authenticated_user_id(request: Request) -> int | None:
