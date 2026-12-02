@@ -124,7 +124,12 @@ async def chat(request: Request, body: ChatRequest) -> ChatResponse:
             )
 
             result = await chat_graph.ainvoke(
-                {"input": body.message, "chat_history": chat_history, "session_id": body.session_id},
+                {
+                    "input": body.message,
+                    "chat_history": chat_history,
+                    "session_id": body.session_id,
+                    "user_id": user_id,
+                },
                 config={"callbacks": [handler]},
             )
 
@@ -218,7 +223,12 @@ async def chat_stream(request: Request, body: ChatRequest) -> StreamingResponse:
                 )
 
                 result = await chat_graph.ainvoke(
-                    {"input": body.message, "chat_history": chat_history, "session_id": body.session_id},
+                    {
+                        "input": body.message,
+                        "chat_history": chat_history,
+                        "session_id": body.session_id,
+                        "user_id": user_id,
+                    },
                     config={"callbacks": [stream_handler]},
                 )
                 response_text = result["response"]

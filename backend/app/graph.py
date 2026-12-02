@@ -60,6 +60,7 @@ class GraphState(TypedDict, total=False):
     input: str
     chat_history: list[BaseMessage]
     session_id: str
+    user_id: int | None
     intent: Intent
     response: str
     error: bool
@@ -225,13 +226,18 @@ async def product_tools_node(state: GraphState, config: RunnableConfig | None = 
             if tool is None:
                 tool_result = f"Tool '{tool_name}' is not available."
             else:
-                # session_id is a trusted value injected by this node, never
-                # an LLM-fillable tool argument — tools that need it (cart
-                # tools) declare so via a marker attribute, not by exposing
-                # session_id in their args_schema.
+                # session_id and user_id are trusted values injected by this
+                # node, never LLM-fillable tool arguments — tools that need
+                # them (cart tools) declare so via a marker attribute, not by
+                # exposing them in their args_schema. user_id comes from the
+                # verified JWT; session_id is only the guest fallback.
                 call_args = tool_call.get("args", {})
                 if getattr(tool, "_needs_session_id", False):
-                    call_args = {**call_args, "session_id": state.get("session_id")}
+                    call_args = {
+                        **call_args,
+                        "session_id": state.get("session_id"),
+                        "user_id": state.get("user_id"),
+                    }
                 tool_result = await tool.ainvoke(call_args, config=config)
 
             tool_calls_log.append({

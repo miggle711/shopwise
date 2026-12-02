@@ -139,3 +139,16 @@ async def test_view_order_history_tool_ainvoke_receives_injected_session_id(sess
 
     assert len(result["orders"]) == 1
     assert result["orders"][0]["items"][0]["product_id"] == "p1"
+
+
+async def test_view_order_history_uses_user_id_not_a_forged_session_id(session):
+    await _seed_order(session, session_id="owner-session")
+    owner = await get_or_create_shadow_user(session, "owner-session")
+    other = await get_or_create_shadow_user(session, "other-account")
+    await session.commit()
+
+    leaked = json.loads(await order_tools.view_order_history_impl(session_id="owner-session", user_id=other.id))
+    assert leaked == {"orders": []}
+
+    own = json.loads(await order_tools.view_order_history_impl(session_id="unrelated", user_id=owner.id))
+    assert len(own["orders"]) == 1

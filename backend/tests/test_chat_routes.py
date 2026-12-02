@@ -97,7 +97,7 @@ async def test_chat_route_uses_langgraph_and_preserves_response_shape(mocker, ch
     # Prove the route sends the expected graph state and callback config, rather
     # than bypassing the graph or calling an older agent entry point.
     invoke.assert_called_once_with(
-        {"input": "hello", "chat_history": [], "session_id": "conv-1"},
+        {"input": "hello", "chat_history": [], "session_id": "conv-1", "user_id": None},
         config={"callbacks": [handler]},
     )
 
@@ -165,7 +165,7 @@ async def test_chat_stream_route_uses_langgraph_and_preserves_sse_contract(mocke
     # The stream route should still route through LangGraph with the same message
     # payload and callback wiring as the non-streaming endpoint.
     invoke.assert_called_once_with(
-        {"input": "show me shoes", "chat_history": [], "session_id": "conv-2"},
+        {"input": "show me shoes", "chat_history": [], "session_id": "conv-2", "user_id": None},
         config={"callbacks": [handler]},
     )
 
@@ -265,3 +265,79 @@ async def test_chat_stream_route_sends_error_event_when_graph_reports_error(mock
     ]
     # No [DONE] marker and nothing persisted — the failed turn is not a real exchange.
     save_messages.assert_not_called()
+
+
+@pytest.mark.anyio
+async def test_chat_route_passes_jwt_user_id_to_graph_not_the_body_session_id(mocker, chat_test_app):
+    """Chat-triggered cart/order tools must act as the authenticated user.
+    The identity handed to the graph comes from the verified JWT; a
+    client-supplied session_id (here pointing at someone else's guest
+    session) must not decide whose cart a tool touches."""
+    from auth import create_access_token
+
+    app, chat_module = chat_test_app
+    mocker.patch.object(
+        chat_module, "get_or_create_conversation", return_value={"history": InMemoryChatMessageHistory()}
+    )
+    mocker.patch.object(chat_module, "get_session", return_value=MagicMock())
+    mocker.patch.object(chat_module, "load_preferences", return_value=None)
+    mocker.patch.object(chat_module, "maybe_summarise", return_value=(None, []))
+    mocker.patch.object(chat_module, "save_messages")
+    mocker.patch.object(chat_module.langfuse_client, "create_trace_id", return_value="trace-auth")
+    mocker.patch.object(chat_module.langfuse_client, "start_as_current_span", side_effect=lambda **kw: _fake_span())
+    mocker.patch.object(chat_module.langfuse_client, "update_current_trace")
+    mocker.patch.object(chat_module, "CallbackHandler", return_value=object())
+    invoke = mocker.patch.object(
+        chat_module.chat_graph, "ainvoke", AsyncMock(return_value={"intent": "small_talk", "response": "ok"})
+    )
+
+    token = create_access_token(42)
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
+        response = await client.post(
+            "/chat",
+            json={"session_id": "victim-guest-session", "message": "add the widget to my cart"},
+            headers={"Authorization": f"Bearer {token}"},
+        )
+
+    assert response.status_code == 200
+    state = invoke.call_args.args[0]
+    assert state["user_id"] == 42
+
+
+@pytest.mark.anyio
+async def test_chat_stream_route_passes_jwt_user_id_to_graph_not_the_body_session_id(mocker, chat_test_app):
+    """Same guarantee as the /chat test above, for the separate streaming
+    code path: the graph gets the verified JWT's user_id, and a body
+    session_id naming someone else's guest session doesn't change that."""
+    from auth import create_access_token
+
+    app, chat_module = chat_test_app
+    mocker.patch.object(
+        chat_module, "get_or_create_conversation", return_value={"history": InMemoryChatMessageHistory()}
+    )
+    mocker.patch.object(chat_module, "get_session", return_value=MagicMock())
+    mocker.patch.object(chat_module, "load_preferences", return_value=None)
+    mocker.patch.object(chat_module, "maybe_summarise", return_value=(None, []))
+    mocker.patch.object(chat_module, "save_messages")
+    mocker.patch.object(chat_module.langfuse_client, "create_trace_id", return_value="trace-stream-auth")
+    mocker.patch.object(chat_module.langfuse_client, "start_as_current_span", side_effect=lambda **kw: _fake_span())
+    mocker.patch.object(chat_module.langfuse_client, "update_current_trace")
+    mocker.patch.object(chat_module, "CallbackHandler", return_value=object())
+    invoke = mocker.patch.object(
+        chat_module.chat_graph, "ainvoke", AsyncMock(return_value={"intent": "small_talk", "response": "ok"})
+    )
+
+    token = create_access_token(42)
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
+        response = await client.post(
+            "/chat/stream",
+            json={"session_id": "victim-guest-session", "message": "add the widget to my cart"},
+            headers={"Authorization": f"Bearer {token}"},
+        )
+
+    assert response.status_code == 200
+    assert "data: [DONE]" in response.text
+    state = invoke.call_args.args[0]
+    assert state["user_id"] == 42

@@ -1,6 +1,6 @@
 import json
 import logging
-from typing import Annotated
+from typing import Annotated, Optional
 
 from langchain_core.tools import InjectedToolArg, StructuredTool
 from sqlalchemy import select
@@ -8,7 +8,7 @@ from sqlalchemy.orm import selectinload
 
 from db import get_session
 from models_db import Order, OrderItem, Product
-from session_identity import get_or_create_shadow_user
+from session_identity import get_acting_user
 
 logger = logging.getLogger(__name__)
 
@@ -39,10 +39,10 @@ async def _order_summary(session, order: Order) -> dict:
     }
 
 
-async def view_order_history_impl(*, session_id: Annotated[str, InjectedToolArg]) -> str:
+async def view_order_history_impl(*, session_id: Annotated[str, InjectedToolArg], user_id: Annotated[Optional[int], InjectedToolArg] = None) -> str:
     try:
         async with get_session() as session:
-            user = await get_or_create_shadow_user(session, session_id)
+            user = await get_acting_user(session, session_id=session_id, user_id=user_id)
 
             result = await session.execute(
                 select(Order)

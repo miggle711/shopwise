@@ -211,3 +211,69 @@ async def test_view_cart_tool_ainvoke_receives_injected_session_id(session):
     result = json.loads(await tool.ainvoke({"session_id": "session-1"}))
 
     assert result["items"] == [{"product_id": "p1", "name": "Widget", "quantity": 1}]
+
+
+async def _account_id(session, label):
+    from session_identity import get_or_create_shadow_user
+
+    user = await get_or_create_shadow_user(session, label)
+    await session.commit()
+    return user.id
+
+
+async def test_add_to_cart_tool_acts_on_user_id_not_a_forged_session_id(session):
+    """A signed-in user who sends someone else's session_id must not touch
+    that session's cart: the tool resolves identity from user_id first."""
+    await _seed_product(session, product_id="p1", name="Widget", price=9.99)
+    await _seed_product(session, product_id="p2", name="Gadget", price=5.00)
+    await cart_tools.add_to_cart_impl(product_id="p1", quantity=1, session_id="victim-session")
+    attacker_id = await _account_id(session, "attacker-account")
+
+    tool = next(t for t in cart_tools.CART_TOOLS if t.name == "add_to_cart")
+    result = json.loads(
+        await tool.ainvoke(
+            {"product_id": "p2", "quantity": 1, "session_id": "victim-session", "user_id": attacker_id}
+        )
+    )
+
+    assert result["items"] == [{"product_id": "p2", "name": "Gadget", "quantity": 1}]
+    victim = json.loads(await cart_tools.view_cart_impl(session_id="victim-session"))
+    assert victim["items"] == [{"product_id": "p1", "name": "Widget", "quantity": 1}]
+
+
+async def test_view_cart_tool_acts_on_user_id_not_a_forged_session_id(session):
+    await _seed_product(session, product_id="p1", name="Widget", price=9.99)
+    await cart_tools.add_to_cart_impl(product_id="p1", quantity=1, session_id="victim-session")
+    attacker_id = await _account_id(session, "attacker-account")
+
+    tool = next(t for t in cart_tools.CART_TOOLS if t.name == "view_cart")
+    result = json.loads(await tool.ainvoke({"session_id": "victim-session", "user_id": attacker_id}))
+
+    assert result["items"] == []
+
+
+async def test_cart_tools_share_one_cart_per_account_regardless_of_session_id(session):
+    """Chat-added items must land in the same cart the HTTP cart routes use
+    for a logged-in user, whatever session_id the browser happens to send."""
+    await _seed_product(session, product_id="p1", name="Widget", price=9.99)
+    account_id = await _account_id(session, "account")
+
+    await cart_tools.add_to_cart_impl(product_id="p1", quantity=2, session_id="session-a", user_id=account_id)
+    view = json.loads(await cart_tools.view_cart_impl(session_id="session-b", user_id=account_id))
+    assert view["items"] == [{"product_id": "p1", "name": "Widget", "quantity": 2}]
+
+    updated = json.loads(
+        await cart_tools.update_quantity_impl(
+            product_id="p1", quantity=5, session_id="session-c", user_id=account_id
+        )
+    )
+    assert updated["items"][0]["quantity"] == 5
+
+    removed = json.loads(
+        await cart_tools.remove_from_cart_impl(product_id="p1", session_id="session-d", user_id=account_id)
+    )
+    assert removed["items"] == []
+
+    # the guest carts for those session ids were never created or touched
+    guest = json.loads(await cart_tools.view_cart_impl(session_id="session-a"))
+    assert guest["items"] == []
