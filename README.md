@@ -332,6 +332,19 @@ python run_golden_experiment.py --langfuse    # also log each run to the Langfus
 
 A call counts as correct when the expected tool was called at least once. For `query_products` items, every expected filter must match and the call must not add a filter the user never asked for. Runs that raise (for example a quota error) count as failures, so they can't inflate accuracy. The scoring rules live in `backend/golden_scoring.py` and are unit tested without the agent stack.
 
+### Scoring a local model
+
+`backend/run_golden_local.py` runs the same dataset through any OpenAI-compatible endpoint (vLLM, vllm-metal, Ollama), with no Gemini key and no Docker stack. It sends the agent's real system prompt and tool schemas, scores the tool calls with the same `golden_scoring.py`, and writes `backend/golden_local_results.json`.
+
+```bash
+vllm serve mlx-community/Qwen3-8B-4bit --port 8765 --enable-auto-tool-choice --tool-call-parser hermes
+cd backend
+python run_golden_local.py --model mlx-community/Qwen3-8B-4bit --limit 3   # quick check first
+python run_golden_local.py --model mlx-community/Qwen3-8B-4bit
+```
+
+It scores the model's tool choices, not the whole graph. The tools are not run, `list_categories` is answered with the catalog's category names (from the `query_products` schema), and any other tool call ends that item. It doesn't check what a search returns, and its numbers aren't comparable with a Gemini run of `run_golden_experiment.py`. Its use is checking a change to a tool schema or the prompt against the same model before and after: adding the category names to the `query_products` schema took one local 8B model from 1/13 to 9/13 on filter accuracy.
+
 ## Evaluation Metrics
 
 1. tone-judge
