@@ -25,6 +25,29 @@ jobs:
       - name: Lint backend
         run: ruff check backend
 
+  # mcp isn't in requirements.txt (its pins conflict), so the main backend job
+  # skips tests/test_mcp_server.py. This job installs requirements-mcp.txt and runs it.
+  mcp:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        working-directory: backend
+        run: pip install -r requirements-mcp.txt
+
+      - name: Test the MCP server
+        working-directory: backend
+        env:
+          GOOGLE_API_KEY: dummy-key-for-tests
+          JWT_SECRET_KEY: dummy-jwt-secret-for-tests
+        run: pytest -v tests/test_mcp_server.py
+
   frontend:
     runs-on: ubuntu-latest
 
