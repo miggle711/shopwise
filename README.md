@@ -1,10 +1,10 @@
 # Shopwise
 
-Shopwise is an ecommerce shopping assistant you chat with. It has an Angular frontend and a FastAPI backend, and it uses Google Gemini to search a product catalog stored in Elasticsearch. People can sign up for a real account or just check out as a guest, they can add items to a cart and place orders, and the assistant remembers their preferences across separate conversations. Everything runs in Docker.
+Shopwise is an ecommerce shopping assistant you chat with. It has an Angular frontend and a FastAPI backend, and it uses Google Gemini to search a product catalog stored in Elasticsearch. People can sign up for a real account or just use it as a guest, they can ask the assistant to manage their cart, and the assistant remembers their preferences across separate conversations. The backend also has a checkout endpoint for placing orders, but the assistant and the chat UI don't use it yet. Everything runs in Docker.
 
 ## Overview
 
-Every message you send goes through a LangGraph workflow that first figures out what kind of message it is: a product question, small talk, a sensitive topic, or something unclear. Product questions are handed off to a Gemini-powered tool that searches the catalog and can also add items to your cart or place an order. The other kinds of messages get a simple response with no tools involved.
+Every message you send goes through a LangGraph workflow that first figures out what kind of message it is: a product question, small talk, a sensitive topic, or something unclear. Product questions are handed off to a Gemini-powered tool that searches the catalog and can also manage your cart and look up your past orders. It cannot place an order: checkout is the `POST /checkout` endpoint, which the assistant has no tool for. The other kinds of messages get a simple response with no tools involved.
 
 Conversation history is kept in Redis, so the app can pick up where you left off without holding anything in memory between requests. Once a conversation gets long, older messages are summarized to keep things short.
 
@@ -48,7 +48,7 @@ For product search, Elasticsearch runs a search that combines keyword matching a
    - small talk, which gets a simple reply with no tools involved
    - a sensitive topic, which gets a safe, non-product reply
    - something unclear, which asks you to clarify
-6. For product questions, the shopping tool can call on Gemini to pick from several actions: search the catalog by meaning (for vague requests like "something cozy for winter"), search with exact filters like price or category, list available categories, look up one product, view your cart, add or remove items, change quantities, or look at your past orders. Whether you are signed in or a guest, your cart and orders are tied to your identity so nobody else can see or change them.
+6. For product questions, the shopping tool can call on Gemini to pick from several actions: search the catalog by meaning (for vague requests like "something cozy for winter"), search with exact filters like price or category, list available categories, look up one product, view your cart, add or remove items, change quantities, or look at your past orders. These actions run as you: the account in your login token when you are signed in (a session id sent alongside it is ignored for this), or your browser's `session_id` as a guest, which is a guest's only credential. The assistant can't choose whose cart a tool acts on, and it has no checkout action.
 7. The backend saves the updated conversation back to Redis and sends back the reply along with a trace id used for tracking in Langfuse.
 8. You can leave a thumbs up or thumbs down on any reply by sending that trace id to `POST /feedback`.
 
@@ -157,7 +157,7 @@ It does not currently stream token-by-token model output.
 
 - A chat assistant that understands whether you are asking about a product, making small talk, raising a sensitive topic, or being unclear, and responds appropriately
 - Real sign up and login, plus the option to just check out as a guest with no account
-- A shopping tool that can search the catalog, add or remove items from your cart, change quantities, check out, and look up your past orders
+- A shopping tool that can search the catalog, add or remove items from your cart, change quantities, and look up your past orders (checkout is a REST endpoint, not an assistant action)
 - Search that combines keyword matching and meaning-based matching, then reranks the results so the best matches come first
 - Caching for near-duplicate search questions, so asking something similar again is fast
 - Conversation history kept in Redis, with older messages automatically summarized once a conversation gets long
@@ -278,7 +278,7 @@ Used to manage the catalog directly, separate from chat-based search.
 
 ## Development Notes
 
-- Guests and signed-in users are both stored as `User` rows in Postgres. A guest gets a "shadow" user created automatically the first time they act (add to cart, etc). Signing up or logging in just gives a request a JWT token that resolves to a real `User` row instead. See `backend/session_identity.py`'s `resolve_user`.
+- Guests and signed-in users are both stored as `User` rows in Postgres. A guest gets a "shadow" user created automatically the first time they act (add to cart, etc). Signing up or logging in just gives a request a JWT token that resolves to a real `User` row instead. See `backend/session_identity.py`'s `resolve_user`. The assistant's cart and order tools resolve identity the same way through `get_acting_user`: the verified user from the login token when signed in, otherwise the guest's `session_id`. Both are injected by the graph and are not arguments the model can fill in.
 - Conversations are stored in Redis with a TTL (`conversation_ttl_seconds`, default 24h). They survive backend restarts but expire eventually, not "forever." Long-term preferences for signed-in users are stored separately in Postgres and do not expire.
 - The product tool-calling loop (`product_agent_node` / `product_tools_node` / `product_finalize_node` in `backend/app/graph.py`) is fully native LangGraph: the model call, tool dispatch, and the loop back to the model all live as graph nodes and a conditional edge, up to `MAX_TOOL_ITERATIONS`. `backend/app/agent.py` now only holds the summarization LLM and the shared Langfuse client.
 - The system prompt for product requests is hardcoded in `backend/app/graph.py`; it is not currently configurable per-request.
