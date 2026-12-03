@@ -158,3 +158,37 @@ def test_zero_limit_and_sensible_counts_are_accepted():
     args = runner.build_parser().parse_args(["--model", "m", "--limit", "0", "--max-turns", "1"])
 
     assert (args.limit, args.max_turns) == (0, 1)
+
+
+def _captured_request(monkeypatch, **kwargs):
+    seen = {}
+
+    class Response:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+        def read(self, *a):
+            return b"{}"
+
+    def fake_urlopen(request, timeout):
+        seen["headers"] = {k.lower(): v for k, v in request.header_items()}
+        return Response()
+
+    monkeypatch.setattr(runner.urllib.request, "urlopen", fake_urlopen)
+    runner.http_post("http://x/v1/chat/completions", 5, **kwargs)({"model": "m"})
+    return seen["headers"]
+
+
+def test_bearer_token_is_sent_only_when_a_key_is_given(monkeypatch):
+    assert "authorization" not in _captured_request(monkeypatch)
+    assert _captured_request(monkeypatch, api_key="k-123")["authorization"] == "Bearer k-123"
+
+
+def test_negative_delay_is_rejected(capsys):
+    with pytest.raises(SystemExit):
+        runner.build_parser().parse_args(["--model", "m", "--delay", "-1"])
+
+    assert "must be 0 or greater" in capsys.readouterr().err
