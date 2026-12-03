@@ -2,7 +2,7 @@ from langchain_core.tools import StructuredTool
 from pydantic import BaseModel, Field, WithJsonSchema
 from search import query_products, get_categories, semantic_search, semantic_search_reviews
 import search
-from typing import Annotated, Optional
+from typing import Annotated, Any, Optional
 import json
 
 # The catalog's category names, as the seed script writes them (CATEGORY_DISPLAY
@@ -44,7 +44,7 @@ async def query_products_impl(
     price_max: Optional[float] = None,
     rating_min: Optional[float] = None,
 ) -> str:
-    filters = {}
+    filters: dict[str, Any] = {}
     if search is not None:
         filters["search"] = search
     if category is not None:

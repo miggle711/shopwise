@@ -33,4 +33,5 @@ class Settings(BaseSettings):
         extra = "ignore"
 
 
-settings = Settings()
+# Required fields are filled from the environment, which mypy can't see.
+settings = Settings()  # type: ignore[call-arg]
