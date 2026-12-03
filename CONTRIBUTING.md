@@ -50,7 +50,7 @@ npm run build
 npx ng test --watch=false
 ```
 
-Use Node 22, as the Dockerfiles do. On newer Node versions several tests fail because `localStorage` is missing from the test environment. One test is also stale and currently fails (#104), so CI builds the frontend but doesn't run its tests yet.
+Use Node 22, as the Dockerfiles do (`frontend/chatbot-ui/.nvmrc` says so). On newer Node versions several tests fail because `localStorage` is missing from the test environment.
 
 ## Branches and commits
 
@@ -77,7 +77,7 @@ The description should show the change on real data, not just describe it:
 3. **After:** the same scenario with the new behaviour, from a real run where you can, not a hypothetical.
 4. **Tests:** what is covered and the suite result.
 
-CI runs on every PR and push to `main`. `.github/workflows/backend-tests.yml` runs the backend tests, and `.github/workflows/ci.yml` runs ruff on the backend and builds the frontend. The backend tests mock out Elasticsearch, Redis and the model, so passing them does not prove that search or agent behaviour still works.
+CI runs on every PR and push to `main`. `.github/workflows/backend-tests.yml` runs the backend tests, and `.github/workflows/ci.yml` runs ruff on the backend, tests the MCP server (which has its own requirements file), and tests and builds the frontend. The backend tests mock out Elasticsearch, Redis and the model, so passing them does not prove that search or agent behaviour still works.
 
 Before merging a change to search, prompts, the graph, or tools:
 
