@@ -8,7 +8,7 @@ from sqlalchemy import select
 
 from db import get_session
 from models_db import Cart, CartItem, Product
-from session_identity import get_acting_user
+from session_identity import get_acting_user, get_shadow_user
 
 logger = logging.getLogger(__name__)
 
@@ -39,6 +39,45 @@ async def _get_or_create_cart(session, user_id: int) -> Cart:
         session.add(cart)
         await session.flush()
     return cart
+
+
+async def merge_guest_cart(session, *, session_id: str, user_id: int) -> int:
+    """Moves a guest session's cart items into a real account's cart, so
+    logging in or signing up doesn't strand them under the guest's shadow
+    user (#84). Quantities add up when both carts hold the same product.
+
+    Returns how many guest lines were merged. Safe to call again: the guest
+    cart is empty afterwards, so a repeat merges nothing. The caller commits.
+    """
+    guest = await get_shadow_user(session, session_id)
+    if guest is None or guest.id == user_id:
+        return 0
+
+    # Lock the guest cart for the rest of the transaction: a concurrent merge of
+    # the same session (two logins, or two tabs) waits here, then finds it empty
+    # instead of copying the same items into a second account. No-op on SQLite.
+    guest_cart = (
+        await session.execute(select(Cart).where(Cart.user_id == guest.id).with_for_update())
+    ).scalar_one_or_none()
+    if guest_cart is None:
+        return 0
+    guest_items = (await session.execute(select(CartItem).where(CartItem.cart_id == guest_cart.id))).scalars().all()
+    if not guest_items:
+        return 0
+
+    cart = await _get_or_create_cart(session, user_id)
+    owned = {
+        item.product_id: item
+        for item in (await session.execute(select(CartItem).where(CartItem.cart_id == cart.id))).scalars()
+    }
+    for item in guest_items:
+        if item.product_id in owned:
+            owned[item.product_id].quantity += item.quantity
+            await session.delete(item)
+        else:
+            item.cart_id = cart.id
+    await session.flush()
+    return len(guest_items)
 
 
 async def _cart_summary(session, user_id: int) -> dict:

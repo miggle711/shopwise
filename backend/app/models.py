@@ -1,6 +1,6 @@
 from pydantic import BaseModel
 from langchain_core.chat_history import InMemoryChatMessageHistory
-from typing import TypedDict
+from typing import Optional, TypedDict
 
 
 class ChatRequest(BaseModel):
@@ -113,11 +113,14 @@ class SignupRequest(BaseModel):
     email: str
     password: str
     name: str
+    # The browser's guest session, so its cart can follow the user into the account (#84).
+    session_id: Optional[str] = None
 
 
 class LoginRequest(BaseModel):
     email: str
     password: str
+    session_id: Optional[str] = None
 
 
 class AuthResponse(BaseModel):

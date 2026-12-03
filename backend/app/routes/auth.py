@@ -10,11 +10,29 @@ from fastapi import APIRouter, HTTPException
 from sqlalchemy import select
 
 from auth import create_access_token, hash_password, verify_password
+from cart_tools import merge_guest_cart
 from db import get_session
 from models_db import User
 from app.models import AuthResponse, LoginRequest, SignupRequest
 
 router = APIRouter()
+
+
+async def _carry_over_guest_cart(session_id: str | None, user_id: int) -> None:
+    """Moves the browser's guest cart into the account (#84). Best effort:
+    the user is already authenticated, so a failure here is logged and must
+    not turn a successful login into an error."""
+    if not session_id:
+        return
+    try:
+        async with get_session() as session:
+            merged = await merge_guest_cart(session, session_id=session_id, user_id=user_id)
+            await session.commit()
+        if merged:
+            logger.info("Merged %d guest cart line(s) into user %s", merged, user_id)
+    except Exception:
+        # The session_id is what claims a guest cart, so it stays out of the logs.
+        logger.exception("Could not merge a guest cart into user %s", user_id)
 
 
 @router.post("/auth/signup", status_code=201)
@@ -33,6 +51,7 @@ async def signup(body: SignupRequest) -> AuthResponse:
             session.add(user)
             await session.commit()
 
+        await _carry_over_guest_cart(body.session_id, user.id)
         return AuthResponse(access_token=create_access_token(user.id), user_id=user.id)
     except HTTPException:
         raise
@@ -58,6 +77,7 @@ async def login(body: LoginRequest) -> AuthResponse:
             if user is None or user.password_hash is None or not verify_password(body.password, user.password_hash):
                 raise HTTPException(status_code=401, detail="Invalid email or password")
 
+        await _carry_over_guest_cart(body.session_id, user.id)
         return AuthResponse(access_token=create_access_token(user.id), user_id=user.id)
     except HTTPException:
         raise

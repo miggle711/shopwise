@@ -13,14 +13,19 @@ def _shadow_email(session_id: str) -> str:
     return f"session-{session_id}@shadow.local"
 
 
+async def get_shadow_user(session: AsyncSession, session_id: str) -> User | None:
+    """The guest user for a session_id, or None if that session never needed
+    one. Unlike get_or_create_shadow_user, never creates a row."""
+    result = await session.execute(select(User).where(User.email == _shadow_email(session_id)))
+    return result.scalar_one_or_none()
+
+
 async def get_or_create_shadow_user(session: AsyncSession, session_id: str) -> User:
     """Resolves a browser session_id to a Postgres User row for cart/order
     ownership, since there is no real authentication."""
-    shadow_email = _shadow_email(session_id)
-    result = await session.execute(select(User).where(User.email == shadow_email))
-    user = result.scalar_one_or_none()
+    user = await get_shadow_user(session, session_id)
     if user is None:
-        user = User(email=shadow_email, name="Session User")
+        user = User(email=_shadow_email(session_id), name="Session User")
         session.add(user)
         await session.flush()  # populate user.id without committing
         logger.info("Created shadow user %s for session %s", user.id, session_id)
