@@ -7,7 +7,7 @@ logger = logging.getLogger(__name__)
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import StreamingResponse
 from langchain_core.chat_history import InMemoryChatMessageHistory
-from langchain_core.messages import HumanMessage, SystemMessage
+from langchain_core.messages import BaseMessage, HumanMessage, SystemMessage
 # from langfuse import propagate_attributes
 from langfuse.langchain import CallbackHandler
 import sys
@@ -91,7 +91,7 @@ async def chat(request: Request, body: ChatRequest) -> ChatResponse:
         conversation = await get_or_create_conversation(conversation_key)
         history = conversation["history"]
 
-        chat_history = []
+        chat_history: list[BaseMessage] = []
 
         # Long-term memory (#54): authenticated users only — guests never
         # touch Postgres on the chat path (#82's guest-path guarantee).
@@ -182,7 +182,7 @@ async def chat_stream(request: Request, body: ChatRequest) -> StreamingResponse:
     conversation = await get_or_create_conversation(conversation_key)
     history = conversation["history"]
 
-    chat_history = []
+    chat_history: list[BaseMessage] = []
 
     # Long-term memory (#54): authenticated users only — guests never touch
     # Postgres on the chat path (#82's guest-path guarantee).

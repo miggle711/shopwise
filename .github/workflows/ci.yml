@@ -25,6 +25,30 @@ jobs:
       - name: Lint backend
         run: ruff check backend
 
+  # Lenient on purpose (backend/mypy.ini): it catches wrong attribute names,
+  # missing arguments and bad returns, and leaves the legacy-ORM Column typing
+  # noise off. Installs requirements.txt so imports resolve to real types.
+  types:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        working-directory: backend
+        run: pip install -r requirements.txt mypy==1.13.0
+
+      - name: Type check backend
+        working-directory: backend
+        env:
+          GOOGLE_API_KEY: dummy-key-for-tests
+          JWT_SECRET_KEY: dummy-jwt-secret-for-tests
+        run: mypy .
+
   # mcp isn't in requirements.txt (its pins conflict), so the main backend job
   # skips tests/test_mcp_server.py. This job installs requirements-mcp.txt and runs it.
   mcp:

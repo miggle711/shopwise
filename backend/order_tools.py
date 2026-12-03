@@ -76,6 +76,6 @@ _view_order_history_tool = StructuredTool.from_function(
 # args_schema inferred from the function signature, not an explicit empty
 # model — see cart_tools.py's _view_cart_tool for why (StructuredTool's
 # zero-fields fast path silently drops the injected session_id otherwise).
-_view_order_history_tool._needs_session_id = True
+_view_order_history_tool._needs_session_id = True  # type: ignore[attr-defined]
 
 ORDER_TOOLS = [_view_order_history_tool]

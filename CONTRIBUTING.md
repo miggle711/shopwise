@@ -42,6 +42,13 @@ pip install ruff==0.17.6
 ruff check backend
 ```
 
+Type-check it with mypy, using `backend/mypy.ini`. It is lenient: the models use SQLAlchemy's older `Column` style, so a few checks are off in the modules that handle ORM rows. Run it from `backend` with the dependencies installed:
+
+```
+pip install mypy==1.13.0
+cd backend && mypy .
+```
+
 Frontend, from `frontend/chatbot-ui`. Install with `--legacy-peer-deps`, like the Dockerfiles do:
 
 ```
@@ -77,7 +84,7 @@ The description should show the change on real data, not just describe it:
 3. **After:** the same scenario with the new behaviour, from a real run where you can, not a hypothetical.
 4. **Tests:** what is covered and the suite result.
 
-CI runs on every PR and push to `main`. `.github/workflows/backend-tests.yml` runs the backend tests, and `.github/workflows/ci.yml` runs ruff on the backend, tests the MCP server (which has its own requirements file), and tests and builds the frontend. The backend tests mock out Elasticsearch, Redis and the model, so passing them does not prove that search or agent behaviour still works.
+CI runs on every PR and push to `main`. `.github/workflows/backend-tests.yml` runs the backend tests, and `.github/workflows/ci.yml` runs ruff and mypy on the backend (mypy is lenient on purpose, see `backend/mypy.ini`), tests the MCP server (which has its own requirements file), and tests and builds the frontend. The backend tests mock out Elasticsearch, Redis and the model, so passing them does not prove that search or agent behaviour still works.
 
 Before merging a change to search, prompts, the graph, or tools:
 

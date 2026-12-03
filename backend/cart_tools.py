@@ -224,7 +224,7 @@ _add_to_cart_tool = StructuredTool(
     args_schema=AddToCartInput,
     description="Add a product to the customer's cart. Use when the customer asks to add, buy, or order a specific product.",
 )
-_add_to_cart_tool._needs_session_id = True
+_add_to_cart_tool._needs_session_id = True  # type: ignore[attr-defined]
 
 _view_cart_tool = StructuredTool.from_function(
     coroutine=view_cart_impl,
@@ -241,7 +241,7 @@ _view_cart_tool = StructuredTool.from_function(
 # InjectedToolArg annotation) becomes a real field on the inferred model —
 # still correctly excluded from what the LLM sees (tool.args), just not
 # zero fields internally.
-_view_cart_tool._needs_session_id = True
+_view_cart_tool._needs_session_id = True  # type: ignore[attr-defined]
 
 _remove_from_cart_tool = StructuredTool(
     name="remove_from_cart",
@@ -254,7 +254,7 @@ _remove_from_cart_tool = StructuredTool(
         "Do NOT use this to reduce how many units of an item are in the cart — use update_quantity for that instead."
     ),
 )
-_remove_from_cart_tool._needs_session_id = True
+_remove_from_cart_tool._needs_session_id = True  # type: ignore[attr-defined]
 
 _update_quantity_tool = StructuredTool(
     name="update_quantity",
@@ -268,7 +268,7 @@ _update_quantity_tool = StructuredTool(
         "Quantity must be a positive number — to remove the item entirely, use remove_from_cart instead."
     ),
 )
-_update_quantity_tool._needs_session_id = True
+_update_quantity_tool._needs_session_id = True  # type: ignore[attr-defined]
 
 _get_product_tool = StructuredTool(
     name="get_product",

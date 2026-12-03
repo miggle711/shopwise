@@ -85,7 +85,8 @@ async def lifespan(app: FastAPI):
 app = FastAPI(title="LangChain Conversation API", lifespan=lifespan)
 
 app.state.limiter = limiter
-app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
+# slowapi's documented usage; its handler is typed for RateLimitExceeded, not Exception.
+app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)  # type: ignore[arg-type]
 app.add_middleware(SlowAPIMiddleware)
 app.add_middleware(
     CORSMiddleware,
