@@ -44,3 +44,13 @@ This document will keep track of major architectural decisions made by the dev t
   - branch routing
   - terminal graph nodes
 - This makes each request traceable even when no product tools are called.
+
+## MCP server exposes the read-only catalog tools over stdio
+
+- `backend/mcp_server.py` serves `semantic_search`, `query_products`, `search_reviews`, `list_categories` and `get_product` to MCP clients (Claude Desktop, MCP Inspector).
+- Stdio only for now. An HTTP transport needs authentication, which isn't worth building before there is a remote client to need it.
+- Read-only by an explicit allow-list. Cart and order tools act on a user's data and an MCP client has no login, so they are not exposed; a test checks this and the module refuses to import if an identity-bound tool is listed.
+- It serves the agent's own tool objects, and the listed description and input schema are derived from them, so the two can't drift. Tests assert parity.
+- Tools report failures as `{"error": ...}` in a normal result. The server keeps that text and also sets MCP's `is_error`, so clients show it as a failure.
+- `mcp` lives in `backend/requirements-mcp.txt`, not `requirements.txt`: every release from 1.9 on conflicts with the `pydantic-settings==2.3.4` and `uvicorn==0.27.0` pins (pip silently resolved to mcp 1.1.3). CI has a separate `mcp` job; the main backend job skips these tests via `importorskip`.
+

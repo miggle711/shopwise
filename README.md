@@ -212,6 +212,32 @@ LangGraph-specific coverage lives in:
 
 These also run automatically in CI (`.github/workflows/backend-tests.yml`) on every push/PR to `main`.
 
+### MCP server
+
+`backend/mcp_server.py` exposes the read-only catalog tools (`semantic_search`, `query_products`, `search_reviews`, `list_categories`, `get_product`) to any MCP client over stdio. It serves the same tool objects the agent uses, so names, descriptions, input schemas and results match. Cart and order tools are not exposed: they act on a user's data and an MCP client has no login.
+
+```bash
+cd backend
+pip install -r requirements-mcp.txt   # separate file: mcp's pins conflict with requirements.txt
+python mcp_server.py
+```
+
+Claude Desktop config (`claude_desktop_config.json`):
+
+```json
+{
+  "mcpServers": {
+    "shopwise-catalog": {
+      "command": "/path/to/python",
+      "args": ["/path/to/repo/backend/mcp_server.py"],
+      "env": { "ELASTICSEARCH_URL": "http://localhost:9200", "REDIS_URL": "redis://localhost:6379", "DATABASE_URL": "..." }
+    }
+  }
+}
+```
+
+The stack must be running: Elasticsearch and Redis for search, Postgres for `get_product`. The first `semantic_search` loads the embedding model, so it is slow. If a service is unreachable or the index is missing, the tool returns an error result instead of crashing. Logs go to stderr because stdout carries the protocol.
+
 ### Setup Guides
 
 - **[DOCKER_SETUP.md](DOCKER_SETUP.md)** — Docker prerequisites, environment setup, troubleshooting

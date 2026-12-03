@@ -1,0 +1,27 @@
+# Dependencies for the MCP server (backend/mcp_server.py): only what the catalog
+# tools import, with the same pins as requirements.txt. It's a separate file
+# because every mcp release from 1.9 on conflicts with requirements.txt's pins
+# on pydantic-settings and uvicorn, and the server doesn't need the web stack
+# (fastapi, uvicorn, langgraph, langfuse) anyway.
+pydantic>=2.7.4
+pydantic-settings==2.3.4
+langchain-core==1.2.7
+redis==5.0.1
+# [async] pulls in aiohttp, which the async client needs. requirements.txt only
+# gets it indirectly (via datasets), which this file doesn't include.
+elasticsearch[async]==8.13.0
+prometheus-client==0.20.0
+sqlalchemy==2.0.36
+asyncpg==0.29.0
+greenlet==3.1.1
+bcrypt==4.2.0
+python-jose[cryptography]==3.3.0
+sentence-transformers==3.4.1
+
+mcp==2.3.0
+
+# tests
+pytest==8.3.4
+pytest-mock==3.14.0
+pytest-asyncio==0.24.0
+aiosqlite==0.20.0
