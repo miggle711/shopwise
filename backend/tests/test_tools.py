@@ -189,3 +189,45 @@ async def test_list_categories_impl_catches_exceptions(mocker, tools_module):
 def test_product_tools_have_expected_names(tools_module):
     names = {t.name for t in tools_module.PRODUCT_TOOLS}
     assert names == {"semantic_search", "query_products", "list_categories", "search_reviews"}
+
+
+def _seeded_category_names():
+    """CATEGORY_DISPLAY's values from scripts/seed_postgres.py, read from the
+    source so the test doesn't import the script's heavy dependencies."""
+    import ast
+    import os
+
+    path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "scripts", "seed_postgres.py")
+    for node in ast.parse(open(path).read()).body:
+        if isinstance(node, ast.Assign) and node.targets[0].id == "CATEGORY_DISPLAY":
+            return sorted(ast.literal_eval(node.value).values())
+    raise AssertionError("CATEGORY_DISPLAY not found in seed_postgres.py")
+
+
+def test_category_names_match_what_the_seed_script_writes(tools_module):
+    assert sorted(tools_module.CATEGORY_NAMES) == _seeded_category_names()
+
+
+def test_the_model_is_shown_the_category_names(tools_module):
+    """The model can't guess "Home & Kitchen" reliably, so the schema it is given
+    lists the names (on a local 8B model this took golden filter accuracy from
+    1/13 to 9/13)."""
+    from langchain_core.utils.function_calling import convert_to_openai_tool
+
+    tool = next(t for t in tools_module.PRODUCT_TOOLS if t.name == "query_products")
+    category = convert_to_openai_tool(tool)["function"]["parameters"]["properties"]["category"]
+
+    listed = next(option["enum"] for option in category["anyOf"] if "enum" in option)
+    assert listed == tools_module.CATEGORY_NAMES
+    assert all(name in category["description"] for name in tools_module.CATEGORY_NAMES)
+
+
+async def test_a_category_outside_the_list_is_still_searched_not_rejected(mocker, tools_module):
+    """Only the schema lists the names. The graph doesn't catch a tool's
+    validation error, so a hard enum would break the turn."""
+    mocker.patch("tools.query_products", mocker.AsyncMock(return_value=[]))
+    tool = next(t for t in tools_module.PRODUCT_TOOLS if t.name == "query_products")
+
+    result = json.loads(await tool.ainvoke({"category": "Gardening"}))
+
+    assert "error" not in result

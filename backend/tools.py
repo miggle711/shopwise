@@ -1,13 +1,27 @@
 from langchain_core.tools import StructuredTool
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, WithJsonSchema
 from search import query_products, get_categories, semantic_search, semantic_search_reviews
 import search
-from typing import Optional
+from typing import Annotated, Optional
 import json
+
+# The catalog's category names, as the seed script writes them (CATEGORY_DISPLAY
+# in scripts/seed_postgres.py; tests/test_tools.py keeps the two in step). Shown
+# to the model in the tool schema so it doesn't have to guess "Home & Kitchen".
+# Only the schema lists them: the argument stays a plain string, so a name outside
+# the list still reaches the search instead of failing validation mid-turn.
+CATEGORY_NAMES = ["Electronics", "Home & Kitchen", "Sports & Outdoors", "Toys & Games"]
+
 
 class QueryProductsInput(BaseModel):
     search: Optional[str] = Field(None, description="Keyword to search in product names")
-    category: Optional[str] = Field(None, description="Category name, e.g. 'Electronics'")
+    category: Annotated[
+        Optional[str],
+        WithJsonSchema({"anyOf": [{"type": "string", "enum": CATEGORY_NAMES}, {"type": "null"}]}),
+    ] = Field(
+        None,
+        description="Category name, exactly one of: " + ", ".join(f"'{c}'" for c in CATEGORY_NAMES),
+    )
     price_min: Optional[float] = Field(None, description="Minimum price")
     price_max: Optional[float] = Field(None, description="Maximum price")
     rating_min: Optional[float] = Field(None, description="Minimum rating out of 5")
