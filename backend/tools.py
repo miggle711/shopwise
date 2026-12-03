@@ -2,7 +2,7 @@ from langchain_core.tools import StructuredTool
 from pydantic import BaseModel, Field
 from search import query_products, get_categories, semantic_search, semantic_search_reviews
 import search
-from typing import Optional
+from typing import Any, Optional
 import json
 
 class QueryProductsInput(BaseModel):
@@ -30,7 +30,7 @@ async def query_products_impl(
     price_max: Optional[float] = None,
     rating_min: Optional[float] = None,
 ) -> str:
-    filters = {}
+    filters: dict[str, Any] = {}
     if search is not None:
         filters["search"] = search
     if category is not None:

@@ -19,11 +19,17 @@ jobs:
 
       - name: Install dependencies
         working-directory: backend
-        run: pip install -r requirements.txt
+        run: pip install -r requirements.txt pytest-cov==6.0.0
 
       - name: Run tests
         working-directory: backend
         env:
           GOOGLE_API_KEY: dummy-key-for-tests
           JWT_SECRET_KEY: dummy-jwt-secret-for-tests
-        run: pytest -v -m "not llm"
+        run: pytest -v -m "not llm" --cov --cov-report=term
+
+      # Coverage on the run page, so the number is visible without a coverage service.
+      - name: Coverage summary
+        if: always()
+        working-directory: backend
+        run: python -m coverage report --format=markdown >> "$GITHUB_STEP_SUMMARY"

@@ -1,5 +1,8 @@
 # Shopwise
 
+[![Backend tests](https://github.com/miggle711/shopwise/actions/workflows/backend-tests.yml/badge.svg)](https://github.com/miggle711/shopwise/actions/workflows/backend-tests.yml)
+[![Lint, types and frontend](https://github.com/miggle711/shopwise/actions/workflows/ci.yml/badge.svg)](https://github.com/miggle711/shopwise/actions/workflows/ci.yml)
+
 Shopwise is an ecommerce shopping assistant you chat with. It has an Angular frontend and a FastAPI backend, and it uses Google Gemini to search a product catalog stored in Elasticsearch. People can sign up for a real account or just use it as a guest, they can ask the assistant to manage their cart, and the assistant remembers their preferences across separate conversations. The backend also has a checkout endpoint for placing orders, but the assistant and the chat UI don't use it yet. Everything runs in Docker.
 
 ## Overview
