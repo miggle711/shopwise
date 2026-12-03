@@ -5,6 +5,7 @@ from unittest.mock import AsyncMock, MagicMock
 
 import httpx
 import pytest
+from fastapi import Request
 from langchain_core.chat_history import InMemoryChatMessageHistory
 
 
@@ -341,3 +342,47 @@ async def test_chat_stream_route_passes_jwt_user_id_to_graph_not_the_body_sessio
     assert "data: [DONE]" in response.text
     state = invoke.call_args.args[0]
     assert state["user_id"] == 42
+
+
+def test_chat_rate_limit_defaults_to_20_per_minute_and_reads_the_env_var(monkeypatch):
+    from app.config import Settings
+
+    monkeypatch.setenv("GOOGLE_API_KEY", "x")
+    monkeypatch.setenv("JWT_SECRET_KEY", "x")
+    monkeypatch.delenv("CHAT_RATE_LIMIT", raising=False)
+    assert Settings(_env_file=None).chat_rate_limit == "20/minute"
+
+    monkeypatch.setenv("CHAT_RATE_LIMIT", "5/minute")
+    assert Settings(_env_file=None).chat_rate_limit == "5/minute"
+
+
+@pytest.mark.anyio
+async def test_chat_rate_limit_is_read_at_request_time_not_at_decoration(mocker, chat_test_app):
+    """The limit callable is evaluated per request, so a deploy can tighten
+    CHAT_RATE_LIMIT without code changes. The route below is decorated first
+    and the setting is changed afterwards: if slowapi captured the value at
+    decoration time, the third request would still succeed."""
+    from fastapi import FastAPI
+    from slowapi import Limiter, _rate_limit_exceeded_handler
+    from slowapi.errors import RateLimitExceeded
+    from slowapi.util import get_remote_address
+
+    _, chat_module = chat_test_app
+
+    limiter = Limiter(key_func=get_remote_address, storage_uri="memory://")
+    app = FastAPI()
+    app.state.limiter = limiter
+    app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
+
+    @app.get("/ping")
+    @limiter.limit(chat_module._chat_rate_limit)
+    async def ping(request: Request):
+        return {"ok": True}
+
+    mocker.patch.object(chat_module.settings, "chat_rate_limit", "2/minute")
+
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
+        statuses = [(await client.get("/ping")).status_code for _ in range(3)]
+
+    assert statuses == [200, 200, 429]
