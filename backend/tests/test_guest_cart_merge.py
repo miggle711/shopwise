@@ -164,7 +164,10 @@ async def test_the_route_helper_ignores_a_missing_session_id(mocker):
     get_session.assert_not_called()
 
 
-async def test_a_failed_merge_does_not_fail_the_login(mocker):
+async def test_a_failed_merge_does_not_fail_the_login_or_log_the_session_id(mocker, caplog):
     mocker.patch.object(auth_routes, "get_session", side_effect=RuntimeError("db down"))
 
-    await auth_routes._carry_over_guest_cart("s1", 1)  # must not raise
+    await auth_routes._carry_over_guest_cart("secret-session-id", 1)  # must not raise
+
+    assert "Could not merge a guest cart into user 1" in caplog.text
+    assert "secret-session-id" not in caplog.text  # it's what claims the guest cart

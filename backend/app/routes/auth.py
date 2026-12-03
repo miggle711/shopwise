@@ -31,7 +31,8 @@ async def _carry_over_guest_cart(session_id: str | None, user_id: int) -> None:
         if merged:
             logger.info("Merged %d guest cart line(s) into user %s", merged, user_id)
     except Exception:
-        logger.exception("Could not merge the guest cart for session %s into user %s", session_id, user_id)
+        # The session_id is what claims a guest cart, so it stays out of the logs.
+        logger.exception("Could not merge a guest cart into user %s", user_id)
 
 
 @router.post("/auth/signup", status_code=201)

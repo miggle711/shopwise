@@ -1,7 +1,7 @@
 import { Injectable } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { Observable } from 'rxjs';
-import { tap } from 'rxjs/operators';
+import { switchMap, tap } from 'rxjs/operators';
 import { Session } from './session';
 
 const ACCESS_TOKEN_STORAGE_KEY = 'access_token';
@@ -22,20 +22,27 @@ export class Auth {
   constructor(private http: HttpClient, private session: Session) {}
 
   // Login and signup send the guest session_id so the backend can move the
-  // guest's cart into the account (#84); null when there's no guest session.
+  // guest's cart into the account (#84). They wait for the session to exist
+  // first: on a fresh browser it is still being created when the form opens.
   // Persists the JWT on success (signup doubles as login server-side —
   // see backend/app/routes/auth.py), so callers don't need a separate
   // login step right after signing up.
   signup(email: string, password: string, name: string): Observable<AuthResponse> {
-    return this.http
-      .post<AuthResponse>(`${this.apiUrl}/auth/signup`, { email, password, name, session_id: this.session.getSessionId() })
-      .pipe(tap((response) => this.storeToken(response.access_token)));
+    return this.session.getOrCreateSessionId().pipe(
+      switchMap((sessionId) =>
+        this.http.post<AuthResponse>(`${this.apiUrl}/auth/signup`, { email, password, name, session_id: sessionId })
+      ),
+      tap((response) => this.storeToken(response.access_token))
+    );
   }
 
   login(email: string, password: string): Observable<AuthResponse> {
-    return this.http
-      .post<AuthResponse>(`${this.apiUrl}/auth/login`, { email, password, session_id: this.session.getSessionId() })
-      .pipe(tap((response) => this.storeToken(response.access_token)));
+    return this.session.getOrCreateSessionId().pipe(
+      switchMap((sessionId) =>
+        this.http.post<AuthResponse>(`${this.apiUrl}/auth/login`, { email, password, session_id: sessionId })
+      ),
+      tap((response) => this.storeToken(response.access_token))
+    );
   }
 
   logout(): void {

@@ -2,17 +2,21 @@ import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 
+import { Subject, of } from 'rxjs';
+
 import { Auth } from './auth';
 import { Session } from './session';
 
 describe('Auth', () => {
   let service: Auth;
   let http: HttpTestingController;
-  let sessionId: string | null;
+  let sessionId$: Subject<string> | null;
+  let sessionId: string;
   let stored: Record<string, string>;
 
   beforeEach(() => {
     sessionId = 'guest-session';
+    sessionId$ = null;
     stored = {};
     // localStorage isn't available in every test environment, so stub it.
     vi.stubGlobal('localStorage', {
@@ -24,7 +28,7 @@ describe('Auth', () => {
       providers: [
         provideHttpClient(),
         provideHttpClientTesting(),
-        { provide: Session, useValue: { getSessionId: () => sessionId } },
+        { provide: Session, useValue: { getOrCreateSessionId: () => sessionId$ ?? of(sessionId) } },
       ],
     });
     service = TestBed.inject(Auth);
@@ -52,12 +56,15 @@ describe('Auth', () => {
     req.flush({ access_token: 't', token_type: 'bearer', user_id: 1 });
   });
 
-  it('sends null when there is no guest session', () => {
-    sessionId = null;
+  it('waits for the session to be created before sending', () => {
+    sessionId$ = new Subject<string>();
     service.login('a@b.com', 'pw').subscribe();
 
+    http.expectNone('/api/auth/login'); // the session isn't ready yet
+    sessionId$.next('fresh-session');
+
     const req = http.expectOne('/api/auth/login');
-    expect(req.request.body.session_id).toBeNull();
+    expect(req.request.body.session_id).toBe('fresh-session');
     req.flush({ access_token: 't', token_type: 'bearer', user_id: 1 });
   });
 

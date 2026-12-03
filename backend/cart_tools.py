@@ -53,7 +53,12 @@ async def merge_guest_cart(session, *, session_id: str, user_id: int) -> int:
     if guest is None or guest.id == user_id:
         return 0
 
-    guest_cart = (await session.execute(select(Cart).where(Cart.user_id == guest.id))).scalar_one_or_none()
+    # Lock the guest cart for the rest of the transaction: a concurrent merge of
+    # the same session (two logins, or two tabs) waits here, then finds it empty
+    # instead of copying the same items into a second account. No-op on SQLite.
+    guest_cart = (
+        await session.execute(select(Cart).where(Cart.user_id == guest.id).with_for_update())
+    ).scalar_one_or_none()
     if guest_cart is None:
         return 0
     guest_items = (await session.execute(select(CartItem).where(CartItem.cart_id == guest_cart.id))).scalars().all()
