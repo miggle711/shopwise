@@ -108,16 +108,34 @@ def run_item(item, *, post, model, system_prompt, tools, category_reply, max_tur
         return score_error(item, f"{type(e).__name__}: {e}")
 
 
-def main():
+def non_negative_int(value):
+    n = int(value)
+    if n < 0:
+        raise argparse.ArgumentTypeError("must be 0 or greater")
+    return n
+
+
+def positive_int(value):
+    n = int(value)
+    if n < 1:
+        raise argparse.ArgumentTypeError("must be 1 or greater")
+    return n
+
+
+def build_parser():
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("--model", required=True, help="model name the endpoint serves")
     parser.add_argument("--url", default=DEFAULT_URL, help="chat completions endpoint (default: %(default)s)")
-    parser.add_argument("--limit", type=int, default=None, help="only the first N items")
-    parser.add_argument("--max-turns", type=int, default=3, help="model calls per item (default: %(default)s)")
+    parser.add_argument("--limit", type=non_negative_int, default=None, help="only the first N items")
+    parser.add_argument("--max-turns", type=positive_int, default=3, help="model calls per item (default: %(default)s)")
     parser.add_argument("--timeout", type=float, default=600, help="seconds per request (default: %(default)s)")
     parser.add_argument("--enable-thinking", action="store_true", help="leave Qwen3-style thinking on")
     parser.add_argument("--output", default=os.path.join(BACKEND_DIR, "golden_local_results.json"))
-    args = parser.parse_args()
+    return parser
+
+
+def main():
+    args = build_parser().parse_args()
 
     # app.config needs these when tools are imported; this script never calls Gemini or signs a token.
     os.environ.setdefault("GOOGLE_API_KEY", "unused-by-the-local-runner")

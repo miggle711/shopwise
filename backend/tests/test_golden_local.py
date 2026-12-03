@@ -3,6 +3,8 @@ is driven by fake model replies, so no server or model is needed."""
 
 import json
 
+import pytest
+
 import run_golden_local as runner
 
 ITEM_FILTER = {
@@ -142,3 +144,17 @@ def test_the_tools_are_the_agents_and_the_category_reply_uses_the_schema_names(m
 
     assert {"query_products", "semantic_search", "list_categories", "add_to_cart"} <= set(names)
     assert [c["name"] for c in reply["categories"]] == ["Electronics", "Home & Kitchen", "Sports & Outdoors", "Toys & Games"]
+
+
+@pytest.mark.parametrize("flags", [["--limit", "-1"], ["--max-turns", "0"], ["--max-turns", "-2"]])
+def test_counts_that_would_silently_skip_work_are_rejected(flags, capsys):
+    with pytest.raises(SystemExit):
+        runner.build_parser().parse_args(["--model", "m", *flags])
+
+    assert "must be" in capsys.readouterr().err
+
+
+def test_zero_limit_and_sensible_counts_are_accepted():
+    args = runner.build_parser().parse_args(["--model", "m", "--limit", "0", "--max-turns", "1"])
+
+    assert (args.limit, args.max_turns) == (0, 1)
