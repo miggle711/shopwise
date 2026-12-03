@@ -9,6 +9,7 @@ next-project-brainstorm.md
 # golden eval output
 backend/golden_results.json
 backend/golden_run_progress.json
+backend/golden_local_results.json
 
 # coverage
 .coverage

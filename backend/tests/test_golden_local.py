@@ -1,0 +1,160 @@
+"""Tests for the local-model golden runner (run_golden_local.py): the turn loop
+is driven by fake model replies, so no server or model is needed."""
+
+import json
+
+import pytest
+
+import run_golden_local as runner
+
+ITEM_FILTER = {
+    "id": "g1",
+    "type": "exact_filter",
+    "input": "home and kitchen under $15",
+    "expected_tool": "query_products",
+    "expected_filters": {"category": "Home & Kitchen", "price_max": 15},
+}
+ITEM_SEMANTIC = {"id": "g2", "type": "semantic", "input": "gift for a musician", "expected_tool": "semantic_search"}
+
+
+def _reply(*calls, content=""):
+    """A chat-completions response; each call is (tool name, args)."""
+    tool_calls = [
+        {"id": f"call-{i}", "type": "function", "function": {"name": n, "arguments": json.dumps(a)}}
+        for i, (n, a) in enumerate(calls)
+    ]
+    return {"choices": [{"message": {"content": content, "tool_calls": tool_calls or None}}]}
+
+
+class FakeModel:
+    """Returns the queued replies in order and records every request body."""
+
+    def __init__(self, *replies):
+        self.replies = list(replies)
+        self.requests = []
+
+    def __call__(self, body):
+        self.requests.append(json.loads(json.dumps(body)))  # a snapshot, since messages grow
+        return self.replies.pop(0)
+
+
+def _run(item, model, **overrides):
+    kwargs = dict(
+        post=model, model="m", system_prompt="SYSTEM", tools=[{"type": "function"}], category_reply="CATS"
+    )
+    return runner.run_item(item, **{**kwargs, **overrides})
+
+
+def test_a_correct_first_call_is_scored_and_stops():
+    model = FakeModel(_reply(("query_products", {"category": "Home & Kitchen", "price_max": 15})))
+
+    score = _run(ITEM_FILTER, model)
+
+    assert score["tool_correct"] is True and score["filters_correct"] is True
+    assert len(model.requests) == 1
+
+
+def test_list_categories_is_answered_and_the_model_gets_another_turn():
+    model = FakeModel(
+        _reply(("list_categories", {})),
+        _reply(("query_products", {"category": "Home & Kitchen", "price_max": 15})),
+    )
+
+    score = _run(ITEM_FILTER, model)
+
+    assert score["called_tools"] == ["list_categories", "query_products"]
+    assert score["filters_correct"] is True
+    second = model.requests[1]["messages"]
+    assert second[-1] == {"role": "tool", "tool_call_id": "call-0", "content": "CATS"}
+    assert second[-2]["role"] == "assistant" and second[-2]["tool_calls"]
+
+
+def test_any_other_tool_call_ends_the_item_without_a_second_request():
+    model = FakeModel(_reply(("semantic_search", {"query": "gift for a musician"})))
+
+    score = _run(ITEM_SEMANTIC, model)
+
+    assert score["tool_correct"] is True
+    assert len(model.requests) == 1
+
+
+def test_a_wrong_filter_is_reported():
+    model = FakeModel(_reply(("query_products", {"category": "Home and Kitchen", "price_max": 15})))
+
+    score = _run(ITEM_FILTER, model)
+
+    assert score["tool_correct"] is True
+    assert score["filters_correct"] is False
+    assert "Home and Kitchen" in score["filter_problems"][0]
+
+
+def test_a_reply_with_no_tool_call_fails_the_item():
+    model = FakeModel(_reply(content="Yes, we have plushies."))
+
+    score = _run(ITEM_SEMANTIC, model)
+
+    assert score["tool_correct"] is False
+    assert score["called_tools"] == []
+
+
+def test_list_categories_loops_stop_at_max_turns():
+    model = FakeModel(*[_reply(("list_categories", {}))] * 5)
+
+    score = _run(ITEM_FILTER, model, max_turns=2)
+
+    assert len(model.requests) == 2
+    assert score["tool_correct"] is False
+
+
+def test_an_endpoint_error_counts_as_a_failure_not_a_skipped_item():
+    def broken(body):
+        raise ConnectionError("server is down")
+
+    score = _run(ITEM_FILTER, broken)
+
+    assert score["tool_correct"] is False
+    assert score["filters_correct"] is False
+    assert "ConnectionError" in score["error"]
+
+
+def test_thinking_is_off_by_default_and_the_request_carries_the_prompt_and_tools():
+    model = FakeModel(_reply(("semantic_search", {"query": "x"})), _reply(("semantic_search", {"query": "x"})))
+
+    _run(ITEM_SEMANTIC, model)
+    _run(ITEM_SEMANTIC, model, thinking=True)
+
+    off, on = model.requests
+    assert off["chat_template_kwargs"] == {"enable_thinking": False}
+    assert "chat_template_kwargs" not in on
+    assert off["messages"][0] == {"role": "system", "content": "SYSTEM"}
+    assert off["messages"][1] == {"role": "user", "content": "gift for a musician"}
+    assert off["tools"] == [{"type": "function"}] and off["temperature"] == 0
+
+
+def test_the_system_prompt_is_the_agents(mock_embedding_model):
+    prompt = runner.load_system_prompt()
+
+    assert prompt.startswith("You are a helpful and professional ecommerce")
+    assert "call list_categories first" in prompt
+
+
+def test_the_tools_are_the_agents_and_the_category_reply_uses_the_schema_names(mock_embedding_model):
+    names = [t["function"]["name"] for t in runner.build_tools()]
+    reply = json.loads(runner.categories_reply())
+
+    assert {"query_products", "semantic_search", "list_categories", "add_to_cart"} <= set(names)
+    assert [c["name"] for c in reply["categories"]] == ["Electronics", "Home & Kitchen", "Sports & Outdoors", "Toys & Games"]
+
+
+@pytest.mark.parametrize("flags", [["--limit", "-1"], ["--max-turns", "0"], ["--max-turns", "-2"]])
+def test_counts_that_would_silently_skip_work_are_rejected(flags, capsys):
+    with pytest.raises(SystemExit):
+        runner.build_parser().parse_args(["--model", "m", *flags])
+
+    assert "must be" in capsys.readouterr().err
+
+
+def test_zero_limit_and_sensible_counts_are_accepted():
+    args = runner.build_parser().parse_args(["--model", "m", "--limit", "0", "--max-turns", "1"])
+
+    assert (args.limit, args.max_turns) == (0, 1)

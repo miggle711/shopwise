@@ -1,0 +1,177 @@
+"""Score a locally served model on the golden dataset.
+
+For checking tool selection and filters with no Gemini key and no Docker stack:
+it sends each golden query to any OpenAI-compatible endpoint (vLLM, vllm-metal,
+Ollama, ...) with the agent's real system prompt and tool schemas, and scores
+the tool calls the model makes with golden_scoring.py, like
+run_golden_experiment.py does for the real agent.
+
+    vllm serve mlx-community/Qwen3-8B-4bit --port 8765 \\
+        --enable-auto-tool-choice --tool-call-parser hermes
+    python run_golden_local.py --model mlx-community/Qwen3-8B-4bit --limit 3
+    python run_golden_local.py --model mlx-community/Qwen3-8B-4bit
+
+What it does and doesn't measure:
+  * The tools are not run, so Elasticsearch, Redis and Postgres are not needed.
+  * list_categories is answered with the catalog's category names; a call to any
+    other tool is recorded and ends the item. So this scores the model's choices,
+    not the whole graph, and not what comes back from a search.
+  * It is not a Gemini result. Numbers from different models aren't comparable.
+
+Results are written to ``golden_local_results.json`` (override with --output).
+"""
+import argparse
+import ast
+import json
+import os
+import sys
+import time
+import urllib.request
+
+from golden_scoring import format_report, load_dataset, score_error, score_item, summarize
+
+BACKEND_DIR = os.path.dirname(os.path.abspath(__file__))
+DATASET_PATH = os.path.join(BACKEND_DIR, "golden_dataset.json")
+DEFAULT_URL = "http://127.0.0.1:8765/v1/chat/completions"
+
+
+def load_system_prompt() -> str:
+    """The agent's system prompt, read from app/graph.py without importing it
+    (importing it would start Langfuse and build a Gemini client)."""
+    with open(os.path.join(BACKEND_DIR, "app", "graph.py")) as f:
+        for node in ast.parse(f.read()).body:
+            if isinstance(node, ast.Assign) and getattr(node.targets[0], "id", None) == "ECOMMERCE_SYSTEM_PROMPT":
+                return ast.literal_eval(node.value)
+    raise RuntimeError("ECOMMERCE_SYSTEM_PROMPT not found in app/graph.py")
+
+
+def build_tools() -> list[dict]:
+    """The tool schemas the agent's model is given."""
+    from langchain_core.utils.function_calling import convert_to_openai_tool
+
+    from cart_tools import CART_TOOLS
+    from order_tools import ORDER_TOOLS
+    from tools import PRODUCT_TOOLS
+
+    return [convert_to_openai_tool(t) for t in PRODUCT_TOOLS + CART_TOOLS + ORDER_TOOLS]
+
+
+def categories_reply() -> str:
+    """What list_categories returns, built from the names the query_products schema lists."""
+    from tools import CATEGORY_NAMES
+
+    return json.dumps({"categories": [{"name": n, "icon": ""} for n in CATEGORY_NAMES]})
+
+
+def http_post(url: str, timeout: float):
+    def post(body: dict) -> dict:
+        request = urllib.request.Request(url, json.dumps(body).encode(), {"Content-Type": "application/json"})
+        with urllib.request.urlopen(request, timeout=timeout) as response:
+            return json.load(response)
+
+    return post
+
+
+def run_item(item, *, post, model, system_prompt, tools, category_reply, max_turns=3, thinking=False):
+    """Run one golden item through the model and score the tool calls it made.
+
+    ``post`` takes a request body and returns the endpoint's response, so tests
+    can stand in for the model.
+    """
+    messages = [{"role": "system", "content": system_prompt}, {"role": "user", "content": item["input"]}]
+    calls = []
+    try:
+        for _ in range(max_turns):
+            body = {
+                "model": model,
+                "temperature": 0,
+                "max_tokens": 300,
+                "tools": tools,
+                "tool_choice": "auto",
+                "messages": messages,
+            }
+            if not thinking:
+                body["chat_template_kwargs"] = {"enable_thinking": False}  # Qwen3; others ignore it
+            message = post(body)["choices"][0]["message"]
+            raw = message.get("tool_calls") or []
+            turn = [
+                {"tool": c["function"]["name"], "args": json.loads(c["function"]["arguments"] or "{}")} for c in raw
+            ]
+            calls += turn
+            # Only list_categories is answered; anything else ends the item.
+            if not raw or any(c["tool"] != "list_categories" for c in turn):
+                break
+            messages.append({"role": "assistant", "content": message.get("content") or "", "tool_calls": raw})
+            messages += [{"role": "tool", "tool_call_id": c["id"], "content": category_reply} for c in raw]
+        return score_item(item, calls)
+    except Exception as e:
+        return score_error(item, f"{type(e).__name__}: {e}")
+
+
+def non_negative_int(value):
+    n = int(value)
+    if n < 0:
+        raise argparse.ArgumentTypeError("must be 0 or greater")
+    return n
+
+
+def positive_int(value):
+    n = int(value)
+    if n < 1:
+        raise argparse.ArgumentTypeError("must be 1 or greater")
+    return n
+
+
+def build_parser():
+    parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    parser.add_argument("--model", required=True, help="model name the endpoint serves")
+    parser.add_argument("--url", default=DEFAULT_URL, help="chat completions endpoint (default: %(default)s)")
+    parser.add_argument("--limit", type=non_negative_int, default=None, help="only the first N items")
+    parser.add_argument("--max-turns", type=positive_int, default=3, help="model calls per item (default: %(default)s)")
+    parser.add_argument("--timeout", type=float, default=600, help="seconds per request (default: %(default)s)")
+    parser.add_argument("--enable-thinking", action="store_true", help="leave Qwen3-style thinking on")
+    parser.add_argument("--output", default=os.path.join(BACKEND_DIR, "golden_local_results.json"))
+    return parser
+
+
+def main():
+    args = build_parser().parse_args()
+
+    # app.config needs these when tools are imported; this script never calls Gemini or signs a token.
+    os.environ.setdefault("GOOGLE_API_KEY", "unused-by-the-local-runner")
+    os.environ.setdefault("JWT_SECRET_KEY", "unused-by-the-local-runner")
+
+    items = load_dataset(DATASET_PATH)
+    if args.limit is not None:
+        items = items[: args.limit]
+    context = {
+        "post": http_post(args.url, args.timeout),
+        "model": args.model,
+        "system_prompt": load_system_prompt(),
+        "tools": build_tools(),
+        "category_reply": categories_reply(),
+        "max_turns": args.max_turns,
+        "thinking": args.enable_thinking,
+    }
+
+    scores = []
+    for item in items:
+        started = time.time()
+        score = run_item(item, **context)
+        scores.append(score)
+        print(
+            f"{item['id']} {time.time() - started:5.1f}s tool={score['tool_correct']} "
+            f"filters={score['filters_correct']} called={score['called_tools']}",
+            file=sys.stderr,
+            flush=True,
+        )
+
+    summary = summarize(scores)
+    print("\n" + format_report(scores, summary))
+    with open(args.output, "w") as f:
+        json.dump({"model": args.model, "summary": summary, "scores": scores}, f, indent=2)
+    print(f"\nWrote {args.output}")
+
+
+if __name__ == "__main__":
+    main()
