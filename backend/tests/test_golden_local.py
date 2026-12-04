@@ -187,6 +187,10 @@ def test_bearer_token_is_sent_only_when_a_key_is_given(monkeypatch):
     assert _captured_request(monkeypatch, api_key="k-123")["authorization"] == "Bearer k-123"
 
 
+def test_requests_do_not_use_urllibs_default_user_agent(monkeypatch):
+    assert "urllib" not in _captured_request(monkeypatch)["user-agent"].lower()
+
+
 def test_negative_delay_is_rejected(capsys):
     with pytest.raises(SystemExit):
         runner.build_parser().parse_args(["--model", "m", "--delay", "-1"])

@@ -72,7 +72,8 @@ def categories_reply() -> str:
 
 
 def http_post(url: str, timeout: float, api_key: str | None = None):
-    headers = {"Content-Type": "application/json"}
+    # Hosted APIs behind Cloudflare (Groq) reject urllib's default user agent with a 403.
+    headers = {"Content-Type": "application/json", "User-Agent": "shopwise-golden-runner/1.0"}
     if api_key:
         headers["Authorization"] = f"Bearer {api_key}"
 
