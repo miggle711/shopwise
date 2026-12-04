@@ -343,6 +343,14 @@ python run_golden_local.py --model mlx-community/Qwen3-8B-4bit --limit 3   # qui
 python run_golden_local.py --model mlx-community/Qwen3-8B-4bit
 ```
 
+A hosted OpenAI-compatible API works too, for example Groq's free tier. Put the key in `backend/.env` (or the environment) and name it with `--api-key-env`; the runner never prints it. Pass `--enable-thinking` so the Qwen-only `chat_template_kwargs` field isn't sent. A 429 is waited out using the `Retry-After` header (up to 5 retries), and `--delay` spaces the items if you want to stay under a limit:
+
+```bash
+python run_golden_local.py --model openai/gpt-oss-120b \
+  --url https://api.groq.com/openai/v1/chat/completions \
+  --api-key-env GROQ_API_KEY --enable-thinking
+```
+
 It scores the model's tool choices, not the whole graph. The tools are not run, `list_categories` is answered with the catalog's category names (from the `query_products` schema), and any other tool call ends that item. It doesn't check what a search returns, and its numbers aren't comparable with a Gemini run of `run_golden_experiment.py`. Its use is checking a change to a tool schema or the prompt against the same model before and after: adding the category names to the `query_products` schema took one local 8B model from 1/13 to 9/13 on filter accuracy.
 
 ## Evaluation Metrics
