@@ -11,7 +11,7 @@ run_golden_experiment.py does for the real agent.
     python run_golden_local.py --model mlx-community/Qwen3-8B-4bit --limit 3
     python run_golden_local.py --model mlx-community/Qwen3-8B-4bit
 
-A hosted OpenAI-compatible API works too. Keep the key in the environment, pass
+A hosted OpenAI-compatible API works too. Keep the key in the environment or in backend/.env, pass
 --enable-thinking so the Qwen-only chat_template_kwargs field isn't sent, and
 --delay to stay under a free tier's request limit:
 
@@ -120,6 +120,13 @@ def run_item(item, *, post, model, system_prompt, tools, category_reply, max_tur
         return score_error(item, f"{type(e).__name__}: {e}")
 
 
+def resolve_api_key(name: str, env_file: str) -> str | None:
+    """The key from the environment, else from ``env_file``. Never printed."""
+    from dotenv import dotenv_values  # pydantic-settings already depends on it
+
+    return os.environ.get(name) or (dotenv_values(env_file).get(name) if os.path.exists(env_file) else None)
+
+
 def non_negative_int(value):
     n = int(value)
     if n < 0:
@@ -148,7 +155,10 @@ def build_parser():
     parser.add_argument("--limit", type=non_negative_int, default=None, help="only the first N items")
     parser.add_argument("--max-turns", type=positive_int, default=3, help="model calls per item (default: %(default)s)")
     parser.add_argument("--timeout", type=float, default=600, help="seconds per request (default: %(default)s)")
-    parser.add_argument("--api-key-env", metavar="NAME", help="environment variable holding a bearer token (hosted APIs)")
+    parser.add_argument(
+        "--api-key-env", metavar="NAME", help="variable holding a bearer token (hosted APIs), from the environment or --env-file"
+    )
+    parser.add_argument("--env-file", default=os.path.join(BACKEND_DIR, ".env"), help="read --api-key-env from here if unset (default: %(default)s)")
     parser.add_argument("--delay", type=non_negative_float, default=0, help="seconds to wait between items, for rate limits")
     parser.add_argument("--enable-thinking", action="store_true", help="leave Qwen3-style thinking on")
     parser.add_argument("--output", default=os.path.join(BACKEND_DIR, "golden_local_results.json"))
@@ -164,9 +174,9 @@ def main():
 
     api_key = None
     if args.api_key_env:
-        api_key = os.environ.get(args.api_key_env)
+        api_key = resolve_api_key(args.api_key_env, args.env_file)
         if not api_key:
-            sys.exit(f"{args.api_key_env} is not set")
+            sys.exit(f"{args.api_key_env} is not set in the environment or in {args.env_file}")
 
     items = load_dataset(DATASET_PATH)
     if args.limit is not None:

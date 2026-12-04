@@ -192,3 +192,21 @@ def test_negative_delay_is_rejected(capsys):
         runner.build_parser().parse_args(["--model", "m", "--delay", "-1"])
 
     assert "must be 0 or greater" in capsys.readouterr().err
+
+
+def test_key_comes_from_the_environment_before_the_env_file(tmp_path, monkeypatch):
+    env_file = tmp_path / ".env"
+    env_file.write_text('GROQ_TEST_KEY="from-file"\nOTHER=1\n')
+    monkeypatch.delenv("GROQ_TEST_KEY", raising=False)
+
+    assert runner.resolve_api_key("GROQ_TEST_KEY", str(env_file)) == "from-file"
+    monkeypatch.setenv("GROQ_TEST_KEY", "from-env")
+    assert runner.resolve_api_key("GROQ_TEST_KEY", str(env_file)) == "from-env"
+
+
+def test_missing_key_or_env_file_gives_none(tmp_path, monkeypatch):
+    monkeypatch.delenv("GROQ_TEST_KEY", raising=False)
+    (tmp_path / ".env").write_text("OTHER=1\n")
+
+    assert runner.resolve_api_key("GROQ_TEST_KEY", str(tmp_path / ".env")) is None
+    assert runner.resolve_api_key("GROQ_TEST_KEY", str(tmp_path / "nope.env")) is None
