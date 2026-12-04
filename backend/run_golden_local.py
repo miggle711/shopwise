@@ -80,13 +80,15 @@ def http_post(url: str, timeout: float, api_key: str | None = None):
         headers["Authorization"] = f"Bearer {api_key}"
 
     def post(body: dict) -> dict:
-        for attempt in range(MAX_RATE_LIMIT_RETRIES + 1):
+        attempt = 0
+        while True:
+            attempt += 1
             request = urllib.request.Request(url, json.dumps(body).encode(), headers)
             try:
                 with urllib.request.urlopen(request, timeout=timeout) as response:
                     return json.load(response)
             except urllib.error.HTTPError as e:
-                if e.code != 429 or attempt == MAX_RATE_LIMIT_RETRIES:
+                if e.code != 429 or attempt > MAX_RATE_LIMIT_RETRIES:
                     raise
                 try:
                     wait = float(e.headers.get("Retry-After", ""))
