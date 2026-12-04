@@ -28,6 +28,7 @@ for item in golden_items:
         metadata={
             "id": item["id"],
             "type": item["type"],
+            "split": item.get("split"),
             "expected_tool": item.get("expected_tool"),
             "expected_filters": item.get("expected_filters"),
             "anchor_products": item.get("anchor_products"),

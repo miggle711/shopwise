@@ -330,6 +330,16 @@ python run_golden_experiment.py --resume      # continue after a quota error
 python run_golden_experiment.py --langfuse    # also log each run to the Langfuse dataset
 ```
 
+### How the dataset is labelled
+
+Every item has a `split`: `dev` is what you tune the prompt and tools against, `heldout` is scored once at the end and not tuned on, so a gain on it isn't from fitting the items you looked at. (The original 21 items count as `dev`: the prompt was edited while reading them.) `run_golden_local.py --split heldout` scores one split.
+
+Labels follow these rules, so an item's expected tool isn't a judgement call:
+- `query_products` when the request states a category, a price or a rating, names a brand or product, says "search for X", or is a bare product type ("tents"). Expected filters hold exactly what the user stated and nothing more: a filter the user never gave is an error even when it is a sensible guess (a Kindle isn't automatically Electronics), because a wrong guess hides results. A vague word like "cheap" or "best rated" gets no invented number.
+- `semantic_search` when the request describes a need, a gift, a use case or a feeling, with no stated constraint and no named brand.
+- `search_reviews` when the user asks what customers say; `view_order_history` and `view_cart` for their own orders and cart.
+- Requests that could reasonably go either way were left out of the newer items. `golden_020` ("is there a plushie?") is a known borderline one.
+
 A call counts as correct when the expected tool was called at least once. For `query_products` items, every expected filter must match and the call must not add a filter the user never asked for. Runs that raise (for example a quota error) count as failures, so they can't inflate accuracy. The scoring rules live in `backend/golden_scoring.py` and are unit tested without the agent stack.
 
 ### Scoring a local model
