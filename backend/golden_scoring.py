@@ -20,6 +20,10 @@ NUMERIC_FILTERS = {"price_min", "price_max", "rating_min"}
 # The keyword filter is matched loosely: "camera equipment" satisfies an
 # expected "camera", since the extra word doesn't change what the user asked for.
 KEYWORD_FILTERS = {"search"}
+# Arguments that are not filters: a page size isn't a constraint the user asked
+# for. Models copy ``limit`` from semantic_search onto query_products, whose
+# schema has no such field and drops it, so it can't change what comes back.
+IGNORED_ARGS = {"limit"}
 
 
 def _filters_match(expected: Dict[str, Any], actual: Dict[str, Any]) -> Dict[str, Any]:
@@ -27,9 +31,10 @@ def _filters_match(expected: Dict[str, Any], actual: Dict[str, Any]) -> Dict[str
 
     Every expected key must match, and the call must not add filters the user
     never asked for (an extra constraint changes which products come back).
-    Args the model left as ``None`` are treated as not provided.
+    Args the model left as ``None`` are treated as not provided, and
+    IGNORED_ARGS (page size) are not filters.
     """
-    actual = {k: v for k, v in actual.items() if v is not None}
+    actual = {k: v for k, v in actual.items() if v is not None and k not in IGNORED_ARGS}
     problems: List[str] = []
 
     for key, want in expected.items():
