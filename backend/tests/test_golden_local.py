@@ -158,3 +158,118 @@ def test_zero_limit_and_sensible_counts_are_accepted():
     args = runner.build_parser().parse_args(["--model", "m", "--limit", "0", "--max-turns", "1"])
 
     assert (args.limit, args.max_turns) == (0, 1)
+
+
+def _captured_request(monkeypatch, **kwargs):
+    seen = {}
+
+    class Response:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+        def read(self, *a):
+            return b"{}"
+
+    def fake_urlopen(request, timeout):
+        seen["headers"] = {k.lower(): v for k, v in request.header_items()}
+        return Response()
+
+    monkeypatch.setattr(runner.urllib.request, "urlopen", fake_urlopen)
+    runner.http_post("http://x/v1/chat/completions", 5, **kwargs)({"model": "m"})
+    return seen["headers"]
+
+
+def test_bearer_token_is_sent_only_when_a_key_is_given(monkeypatch):
+    assert "authorization" not in _captured_request(monkeypatch)
+    assert _captured_request(monkeypatch, api_key="k-123")["authorization"] == "Bearer k-123"
+
+
+def test_requests_do_not_use_urllibs_default_user_agent(monkeypatch):
+    assert "urllib" not in _captured_request(monkeypatch)["user-agent"].lower()
+
+
+def test_negative_delay_is_rejected(capsys):
+    with pytest.raises(SystemExit):
+        runner.build_parser().parse_args(["--model", "m", "--delay", "-1"])
+
+    assert "must be 0 or greater" in capsys.readouterr().err
+
+
+def test_key_comes_from_the_environment_before_the_env_file(tmp_path, monkeypatch):
+    env_file = tmp_path / ".env"
+    env_file.write_text('GROQ_TEST_KEY="from-file"\nOTHER=1\n')
+    monkeypatch.delenv("GROQ_TEST_KEY", raising=False)
+
+    assert runner.resolve_api_key("GROQ_TEST_KEY", str(env_file)) == "from-file"
+    monkeypatch.setenv("GROQ_TEST_KEY", "from-env")
+    assert runner.resolve_api_key("GROQ_TEST_KEY", str(env_file)) == "from-env"
+
+
+def test_missing_key_or_env_file_gives_none(tmp_path, monkeypatch):
+    monkeypatch.delenv("GROQ_TEST_KEY", raising=False)
+    (tmp_path / ".env").write_text("OTHER=1\n")
+
+    assert runner.resolve_api_key("GROQ_TEST_KEY", str(tmp_path / ".env")) is None
+    assert runner.resolve_api_key("GROQ_TEST_KEY", str(tmp_path / "nope.env")) is None
+
+
+def _rate_limited(retry_after):
+    headers = {"Retry-After": retry_after} if retry_after is not None else {}
+    return runner.urllib.error.HTTPError("http://x", 429, "Too Many Requests", headers, None)
+
+
+class _Ok:
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+    def read(self, *a):
+        return b'{"ok": true}'
+
+
+def test_a_rate_limited_request_waits_for_retry_after_and_retries(monkeypatch):
+    outcomes = [_rate_limited("7"), _rate_limited(None), _Ok()]
+    waits = []
+    monkeypatch.setattr(runner.time, "sleep", waits.append)
+
+    def fake_urlopen(request, timeout):
+        outcome = outcomes.pop(0)
+        if isinstance(outcome, Exception):
+            raise outcome
+        return outcome
+
+    monkeypatch.setattr(runner.urllib.request, "urlopen", fake_urlopen)
+
+    assert runner.http_post("http://x", 5)({"model": "m"}) == {"ok": True}
+    assert waits == [7.0, 15.0]
+
+
+def test_rate_limiting_that_never_clears_gives_up_and_other_errors_are_not_retried(monkeypatch):
+    waits = []
+    monkeypatch.setattr(runner.time, "sleep", waits.append)
+    calls = []
+
+    def always_429(request, timeout):
+        calls.append(1)
+        raise _rate_limited("1")
+
+    monkeypatch.setattr(runner.urllib.request, "urlopen", always_429)
+    with pytest.raises(runner.urllib.error.HTTPError):
+        runner.http_post("http://x", 5)({})
+    assert len(calls) == runner.MAX_RATE_LIMIT_RETRIES + 1
+
+    calls.clear()
+
+    def forbidden(request, timeout):
+        calls.append(1)
+        raise runner.urllib.error.HTTPError("http://x", 403, "Forbidden", {}, None)
+
+    monkeypatch.setattr(runner.urllib.request, "urlopen", forbidden)
+    with pytest.raises(runner.urllib.error.HTTPError):
+        runner.http_post("http://x", 5)({})
+    assert len(calls) == 1

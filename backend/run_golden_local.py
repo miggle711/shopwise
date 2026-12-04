@@ -11,6 +11,14 @@ run_golden_experiment.py does for the real agent.
     python run_golden_local.py --model mlx-community/Qwen3-8B-4bit --limit 3
     python run_golden_local.py --model mlx-community/Qwen3-8B-4bit
 
+A hosted OpenAI-compatible API works too. Keep the key in the environment or in backend/.env, pass
+--enable-thinking so the Qwen-only chat_template_kwargs field isn't sent, and
+--delay to stay under a free tier's request limit:
+
+    GROQ_API_KEY=... python run_golden_local.py --model openai/gpt-oss-120b \\
+        --url https://api.groq.com/openai/v1/chat/completions \\
+        --api-key-env GROQ_API_KEY --enable-thinking --delay 3
+
 What it does and doesn't measure:
   * The tools are not run, so Elasticsearch, Redis and Postgres are not needed.
   * list_categories is answered with the catalog's category names; a call to any
@@ -26,12 +34,14 @@ import json
 import os
 import sys
 import time
+import urllib.error
 import urllib.request
 
 from golden_scoring import format_report, load_dataset, score_error, score_item, summarize
 
 BACKEND_DIR = os.path.dirname(os.path.abspath(__file__))
 DATASET_PATH = os.path.join(BACKEND_DIR, "golden_dataset.json")
+MAX_RATE_LIMIT_RETRIES = 5
 DEFAULT_URL = "http://127.0.0.1:8765/v1/chat/completions"
 
 
@@ -63,11 +73,30 @@ def categories_reply() -> str:
     return json.dumps({"categories": [{"name": n, "icon": ""} for n in CATEGORY_NAMES]})
 
 
-def http_post(url: str, timeout: float):
+def http_post(url: str, timeout: float, api_key: str | None = None):
+    # Hosted APIs behind Cloudflare (Groq) reject urllib's default user agent with a 403.
+    headers = {"Content-Type": "application/json", "User-Agent": "shopwise-golden-runner/1.0"}
+    if api_key:
+        headers["Authorization"] = f"Bearer {api_key}"
+
     def post(body: dict) -> dict:
-        request = urllib.request.Request(url, json.dumps(body).encode(), {"Content-Type": "application/json"})
-        with urllib.request.urlopen(request, timeout=timeout) as response:
-            return json.load(response)
+        attempt = 0
+        while True:
+            attempt += 1
+            request = urllib.request.Request(url, json.dumps(body).encode(), headers)
+            try:
+                with urllib.request.urlopen(request, timeout=timeout) as response:
+                    return json.load(response)
+            except urllib.error.HTTPError as e:
+                if e.code != 429 or attempt > MAX_RATE_LIMIT_RETRIES:
+                    raise
+                try:
+                    wait = float(e.headers.get("Retry-After", ""))
+                except ValueError:
+                    wait = 15.0
+                wait = min(max(wait, 1.0), 120.0)
+                print(f"  rate limited, waiting {wait:.0f}s", file=sys.stderr, flush=True)
+                time.sleep(wait)
 
     return post
 
@@ -108,6 +137,13 @@ def run_item(item, *, post, model, system_prompt, tools, category_reply, max_tur
         return score_error(item, f"{type(e).__name__}: {e}")
 
 
+def resolve_api_key(name: str, env_file: str) -> str | None:
+    """The key from the environment, else from ``env_file``. Never printed."""
+    from dotenv import dotenv_values  # pydantic-settings already depends on it
+
+    return os.environ.get(name) or (dotenv_values(env_file).get(name) if os.path.exists(env_file) else None)
+
+
 def non_negative_int(value):
     n = int(value)
     if n < 0:
@@ -122,6 +158,13 @@ def positive_int(value):
     return n
 
 
+def non_negative_float(value):
+    n = float(value)
+    if n < 0:
+        raise argparse.ArgumentTypeError("must be 0 or greater")
+    return n
+
+
 def build_parser():
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("--model", required=True, help="model name the endpoint serves")
@@ -129,6 +172,11 @@ def build_parser():
     parser.add_argument("--limit", type=non_negative_int, default=None, help="only the first N items")
     parser.add_argument("--max-turns", type=positive_int, default=3, help="model calls per item (default: %(default)s)")
     parser.add_argument("--timeout", type=float, default=600, help="seconds per request (default: %(default)s)")
+    parser.add_argument(
+        "--api-key-env", metavar="NAME", help="variable holding a bearer token (hosted APIs), from the environment or --env-file"
+    )
+    parser.add_argument("--env-file", default=os.path.join(BACKEND_DIR, ".env"), help="read --api-key-env from here if unset (default: %(default)s)")
+    parser.add_argument("--delay", type=non_negative_float, default=0, help="seconds to wait between items, for rate limits")
     parser.add_argument("--enable-thinking", action="store_true", help="leave Qwen3-style thinking on")
     parser.add_argument("--output", default=os.path.join(BACKEND_DIR, "golden_local_results.json"))
     return parser
@@ -141,11 +189,17 @@ def main():
     os.environ.setdefault("GOOGLE_API_KEY", "unused-by-the-local-runner")
     os.environ.setdefault("JWT_SECRET_KEY", "unused-by-the-local-runner")
 
+    api_key = None
+    if args.api_key_env:
+        api_key = resolve_api_key(args.api_key_env, args.env_file)
+        if not api_key:
+            sys.exit(f"{args.api_key_env} is not set in the environment or in {args.env_file}")
+
     items = load_dataset(DATASET_PATH)
     if args.limit is not None:
         items = items[: args.limit]
     context = {
-        "post": http_post(args.url, args.timeout),
+        "post": http_post(args.url, args.timeout, api_key),
         "model": args.model,
         "system_prompt": load_system_prompt(),
         "tools": build_tools(),
@@ -155,7 +209,9 @@ def main():
     }
 
     scores = []
-    for item in items:
+    for i, item in enumerate(items):
+        if i and args.delay:
+            time.sleep(args.delay)
         started = time.time()
         score = run_item(item, **context)
         scores.append(score)
