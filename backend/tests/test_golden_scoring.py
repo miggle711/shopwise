@@ -80,6 +80,25 @@ def test_unrequested_extra_filter_fails():
     assert "unexpected rating_min" in s["filter_problems"][0]
 
 
+def test_page_size_is_not_an_unrequested_filter():
+    # Models copy limit from semantic_search; query_products drops it, so it changes nothing.
+    s = score_item(_item(), [_call("query_products", category="Electronics", price_max=20, limit=10)])
+    assert s["filters_correct"] is True
+    assert s["filter_problems"] == []
+
+
+def test_a_real_extra_filter_still_fails_next_to_a_page_size():
+    s = score_item(_item(), [_call("query_products", category="Electronics", price_max=20, rating_min=4.5, limit=10)])
+    assert s["filters_correct"] is False
+    assert s["filter_problems"] == ["unexpected rating_min=4.5"]
+
+
+def test_page_size_does_not_stand_in_for_a_missing_filter():
+    s = score_item(_item(), [_call("query_products", category="Electronics", limit=20)])
+    assert s["filters_correct"] is False
+    assert "missing price_max=20" in s["filter_problems"][0]
+
+
 def test_none_args_are_treated_as_not_provided():
     s = score_item(
         _item(),
