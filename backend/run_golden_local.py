@@ -169,6 +169,10 @@ def build_parser():
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("--model", required=True, help="model name the endpoint serves")
     parser.add_argument("--url", default=DEFAULT_URL, help="chat completions endpoint (default: %(default)s)")
+    parser.add_argument("--dataset", default=DATASET_PATH, help="dataset JSON to score (default: %(default)s)")
+    parser.add_argument(
+        "--split", help="only items whose 'split' field equals this (e.g. dev or heldout); items with no split are skipped"
+    )
     parser.add_argument("--limit", type=non_negative_int, default=None, help="only the first N items")
     parser.add_argument("--max-turns", type=positive_int, default=3, help="model calls per item (default: %(default)s)")
     parser.add_argument("--timeout", type=float, default=600, help="seconds per request (default: %(default)s)")
@@ -195,7 +199,11 @@ def main():
         if not api_key:
             sys.exit(f"{args.api_key_env} is not set in the environment or in {args.env_file}")
 
-    items = load_dataset(DATASET_PATH)
+    items = load_dataset(args.dataset)
+    if args.split:
+        items = [i for i in items if i.get("split") == args.split]
+        if not items:
+            sys.exit(f"no items with split={args.split!r} in {args.dataset}")
     if args.limit is not None:
         items = items[: args.limit]
     context = {

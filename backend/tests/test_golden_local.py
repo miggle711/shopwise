@@ -273,3 +273,27 @@ def test_rate_limiting_that_never_clears_gives_up_and_other_errors_are_not_retri
     with pytest.raises(runner.urllib.error.HTTPError):
         runner.http_post("http://x", 5)({})
     assert len(calls) == 1
+
+
+def test_dataset_may_be_a_list_or_an_object_with_items(tmp_path):
+    from golden_scoring import load_dataset
+
+    as_list = tmp_path / "list.json"
+    as_list.write_text(json.dumps([ITEM_SEMANTIC]))
+    wrapped = tmp_path / "wrapped.json"
+    wrapped.write_text(json.dumps({"about": "draft", "items": [ITEM_SEMANTIC, ITEM_FILTER]}))
+    broken = tmp_path / "broken.json"
+    broken.write_text(json.dumps({"items": "nope"}))
+
+    assert load_dataset(str(as_list)) == [ITEM_SEMANTIC]
+    assert load_dataset(str(wrapped)) == [ITEM_SEMANTIC, ITEM_FILTER]
+    with pytest.raises(ValueError):
+        load_dataset(str(broken))
+
+
+def test_dataset_and_split_options_default_to_the_golden_set():
+    args = runner.build_parser().parse_args(["--model", "m"])
+    assert args.dataset == runner.DATASET_PATH and args.split is None
+
+    args = runner.build_parser().parse_args(["--model", "m", "--dataset", "x.json", "--split", "heldout"])
+    assert (args.dataset, args.split) == ("x.json", "heldout")
