@@ -214,3 +214,62 @@ def test_missing_key_or_env_file_gives_none(tmp_path, monkeypatch):
 
     assert runner.resolve_api_key("GROQ_TEST_KEY", str(tmp_path / ".env")) is None
     assert runner.resolve_api_key("GROQ_TEST_KEY", str(tmp_path / "nope.env")) is None
+
+
+def _rate_limited(retry_after):
+    headers = {"Retry-After": retry_after} if retry_after is not None else {}
+    return runner.urllib.error.HTTPError("http://x", 429, "Too Many Requests", headers, None)
+
+
+class _Ok:
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+    def read(self, *a):
+        return b'{"ok": true}'
+
+
+def test_a_rate_limited_request_waits_for_retry_after_and_retries(monkeypatch):
+    outcomes = [_rate_limited("7"), _rate_limited(None), _Ok()]
+    waits = []
+    monkeypatch.setattr(runner.time, "sleep", waits.append)
+
+    def fake_urlopen(request, timeout):
+        outcome = outcomes.pop(0)
+        if isinstance(outcome, Exception):
+            raise outcome
+        return outcome
+
+    monkeypatch.setattr(runner.urllib.request, "urlopen", fake_urlopen)
+
+    assert runner.http_post("http://x", 5)({"model": "m"}) == {"ok": True}
+    assert waits == [7.0, 15.0]
+
+
+def test_rate_limiting_that_never_clears_gives_up_and_other_errors_are_not_retried(monkeypatch):
+    waits = []
+    monkeypatch.setattr(runner.time, "sleep", waits.append)
+    calls = []
+
+    def always_429(request, timeout):
+        calls.append(1)
+        raise _rate_limited("1")
+
+    monkeypatch.setattr(runner.urllib.request, "urlopen", always_429)
+    with pytest.raises(runner.urllib.error.HTTPError):
+        runner.http_post("http://x", 5)({})
+    assert len(calls) == runner.MAX_RATE_LIMIT_RETRIES + 1
+
+    calls.clear()
+
+    def forbidden(request, timeout):
+        calls.append(1)
+        raise runner.urllib.error.HTTPError("http://x", 403, "Forbidden", {}, None)
+
+    monkeypatch.setattr(runner.urllib.request, "urlopen", forbidden)
+    with pytest.raises(runner.urllib.error.HTTPError):
+        runner.http_post("http://x", 5)({})
+    assert len(calls) == 1

@@ -34,12 +34,14 @@ import json
 import os
 import sys
 import time
+import urllib.error
 import urllib.request
 
 from golden_scoring import format_report, load_dataset, score_error, score_item, summarize
 
 BACKEND_DIR = os.path.dirname(os.path.abspath(__file__))
 DATASET_PATH = os.path.join(BACKEND_DIR, "golden_dataset.json")
+MAX_RATE_LIMIT_RETRIES = 5
 DEFAULT_URL = "http://127.0.0.1:8765/v1/chat/completions"
 
 
@@ -78,9 +80,21 @@ def http_post(url: str, timeout: float, api_key: str | None = None):
         headers["Authorization"] = f"Bearer {api_key}"
 
     def post(body: dict) -> dict:
-        request = urllib.request.Request(url, json.dumps(body).encode(), headers)
-        with urllib.request.urlopen(request, timeout=timeout) as response:
-            return json.load(response)
+        for attempt in range(MAX_RATE_LIMIT_RETRIES + 1):
+            request = urllib.request.Request(url, json.dumps(body).encode(), headers)
+            try:
+                with urllib.request.urlopen(request, timeout=timeout) as response:
+                    return json.load(response)
+            except urllib.error.HTTPError as e:
+                if e.code != 429 or attempt == MAX_RATE_LIMIT_RETRIES:
+                    raise
+                try:
+                    wait = float(e.headers.get("Retry-After", ""))
+                except ValueError:
+                    wait = 15.0
+                wait = min(max(wait, 1.0), 120.0)
+                print(f"  rate limited, waiting {wait:.0f}s", file=sys.stderr, flush=True)
+                time.sleep(wait)
 
     return post
 
