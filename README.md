@@ -351,6 +351,8 @@ python run_golden_local.py --model openai/gpt-oss-120b \
   --api-key-env GROQ_API_KEY --enable-thinking
 ```
 
+`--dataset PATH` scores another dataset file (a JSON list, or an object with an `items` list), and `--split NAME` keeps only items whose `split` field matches, so a dev set you tune on and a held-out set you only score at the end can be run separately.
+
 It scores the model's tool choices, not the whole graph. The tools are not run, `list_categories` is answered with the catalog's category names (from the `query_products` schema), and any other tool call ends that item. It doesn't check what a search returns, and its numbers aren't comparable with a Gemini run of `run_golden_experiment.py`. Its use is checking a change to a tool schema or the prompt against the same model before and after: adding the category names to the `query_products` schema took one local 8B model from 1/13 to 9/13 on filter accuracy.
 
 ## Evaluation Metrics

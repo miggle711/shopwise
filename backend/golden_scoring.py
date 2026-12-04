@@ -143,8 +143,14 @@ def summarize(scores: List[Dict[str, Any]]) -> Dict[str, Any]:
 
 
 def load_dataset(path: str) -> List[Dict[str, Any]]:
+    """The items in a dataset file: a JSON list, or an object with an ``items`` list."""
     with open(path) as f:
-        return json.load(f)
+        data = json.load(f)
+    if isinstance(data, dict):
+        if not isinstance(data.get("items"), list):
+            raise ValueError(f"{path}: expected a list or an object with an 'items' list")
+        return data["items"]
+    return data
 
 
 def _fmt(rate: Dict[str, Any]) -> str:
