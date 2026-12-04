@@ -10,6 +10,7 @@ from golden_scoring import (
 )
 
 DATASET_PATH = os.path.join(os.path.dirname(os.path.dirname(__file__)), "golden_dataset.json")
+KNOWN_TOOLS = {"query_products", "semantic_search", "search_reviews", "view_order_history", "view_cart"}
 
 
 def _item(**overrides):
@@ -200,9 +201,20 @@ def test_golden_dataset_is_scorable():
     ids = [i["id"] for i in items]
     assert len(ids) == len(set(ids))
     for i in items:
-        assert i["expected_tool"] in {"query_products", "semantic_search"}, i["id"]
+        assert i["expected_tool"] in KNOWN_TOOLS, i["id"]
         if i["expected_tool"] == "query_products":
             assert i.get("expected_filters"), i["id"]
+
+
+def test_golden_dataset_has_unique_inputs_and_a_split_on_every_item():
+    items = load_dataset(DATASET_PATH)
+    inputs = [i["input"].strip().lower() for i in items]
+    # The same text with two labels would make one of them fail on every model.
+    assert len(inputs) == len(set(inputs))
+    assert {i.get("split") for i in items} == {"dev", "heldout"}
+    assert all(i["split"] in {"dev", "heldout"} for i in items)
+    heldout_types = {i["type"] for i in items if i["split"] == "heldout"}
+    assert {"exact_filter", "exact_filter_keyword", "semantic"} <= heldout_types
 
 
 def test_select_items_honors_every_limit_including_zero():

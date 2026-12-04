@@ -5,7 +5,8 @@
     "input": "electronics under $20",
     "expected_tool": "query_products",
     "expected_filters": { "category": "Electronics", "price_max": 20 },
-    "reference_answer": "The response must only mention products actually present in the tool's result set for this filter, with prices/ratings matching that data exactly. If the tool returns matching products, the response should list them accurately. If the tool returns zero results, the response must clearly say no matching products were found rather than inventing one."
+    "reference_answer": "The response must only mention products actually present in the tool's result set for this filter, with prices/ratings matching that data exactly. If the tool returns matching products, the response should list them accurately. If the tool returns zero results, the response must clearly say no matching products were found rather than inventing one.",
+    "split": "dev"
   },
   {
     "id": "golden_002",
@@ -13,7 +14,8 @@
     "input": "electronics between $50 and $100",
     "expected_tool": "query_products",
     "expected_filters": { "category": "Electronics", "price_min": 50, "price_max": 100 },
-    "reference_answer": "The response must only mention products actually present in the tool's result set for this price range, with prices/ratings matching that data exactly. If the tool returns zero results, the response must clearly say so rather than inventing a product."
+    "reference_answer": "The response must only mention products actually present in the tool's result set for this price range, with prices/ratings matching that data exactly. If the tool returns zero results, the response must clearly say so rather than inventing a product.",
+    "split": "dev"
   },
   {
     "id": "golden_003",
@@ -21,7 +23,8 @@
     "input": "highly rated electronics, at least 4.5 stars",
     "expected_tool": "query_products",
     "expected_filters": { "category": "Electronics", "rating_min": 4.5 },
-    "reference_answer": "The response must only mention products actually present in the tool's result set with rating 4.5 or above, matching that data exactly. If the tool returns zero results, the response must clearly say so rather than inventing a product."
+    "reference_answer": "The response must only mention products actually present in the tool's result set with rating 4.5 or above, matching that data exactly. If the tool returns zero results, the response must clearly say so rather than inventing a product.",
+    "split": "dev"
   },
   {
     "id": "golden_004",
@@ -29,7 +32,8 @@
     "input": "home and kitchen items under $15",
     "expected_tool": "query_products",
     "expected_filters": { "category": "Home & Kitchen", "price_max": 15 },
-    "reference_answer": "The response must only mention products actually present in the tool's result set at or below $15, matching that data exactly. If the tool returns zero results, the response must clearly say so rather than inventing a product."
+    "reference_answer": "The response must only mention products actually present in the tool's result set at or below $15, matching that data exactly. If the tool returns zero results, the response must clearly say so rather than inventing a product.",
+    "split": "dev"
   },
   {
     "id": "golden_005",
@@ -37,7 +41,8 @@
     "input": "home and kitchen products over $30",
     "expected_tool": "query_products",
     "expected_filters": { "category": "Home & Kitchen", "price_min": 30 },
-    "reference_answer": "The response must only mention products actually present in the tool's result set above $30, matching that data exactly. If the tool returns zero results, the response must clearly say so rather than inventing a product."
+    "reference_answer": "The response must only mention products actually present in the tool's result set above $30, matching that data exactly. If the tool returns zero results, the response must clearly say so rather than inventing a product.",
+    "split": "dev"
   },
   {
     "id": "golden_006",
@@ -45,7 +50,8 @@
     "input": "sports and outdoors gear under $15",
     "expected_tool": "query_products",
     "expected_filters": { "category": "Sports & Outdoors", "price_max": 15 },
-    "reference_answer": "The response must only mention products actually present in the tool's result set at or below $15, matching that data exactly. If the tool returns zero results, the response must clearly say so rather than inventing a product."
+    "reference_answer": "The response must only mention products actually present in the tool's result set at or below $15, matching that data exactly. If the tool returns zero results, the response must clearly say so rather than inventing a product.",
+    "split": "dev"
   },
   {
     "id": "golden_007",
@@ -53,7 +59,8 @@
     "input": "sports and outdoors products above $50 with at least a 4.5 rating",
     "expected_tool": "query_products",
     "expected_filters": { "category": "Sports & Outdoors", "rating_min": 4.5, "price_min": 50 },
-    "reference_answer": "The response must only mention products actually present in the tool's result set matching both the price and rating constraints, with values matching that data exactly. If the tool returns zero results, the response must clearly say so rather than inventing a product."
+    "reference_answer": "The response must only mention products actually present in the tool's result set matching both the price and rating constraints, with values matching that data exactly. If the tool returns zero results, the response must clearly say so rather than inventing a product.",
+    "split": "dev"
   },
   {
     "id": "golden_008",
@@ -61,7 +68,8 @@
     "input": "toys and games under $10",
     "expected_tool": "query_products",
     "expected_filters": { "category": "Toys & Games", "price_max": 10 },
-    "reference_answer": "The response must only mention products actually present in the tool's result set at or below $10, matching that data exactly. If the tool returns zero results, the response must clearly say so rather than inventing a product."
+    "reference_answer": "The response must only mention products actually present in the tool's result set at or below $10, matching that data exactly. If the tool returns zero results, the response must clearly say so rather than inventing a product.",
+    "split": "dev"
   },
   {
     "id": "golden_009",
@@ -69,7 +77,8 @@
     "input": "toys and games priced above $50",
     "expected_tool": "query_products",
     "expected_filters": { "category": "Toys & Games", "price_min": 50 },
-    "reference_answer": "The response must only mention products actually present in the tool's result set above $50, matching that data exactly. If the tool returns zero results, the response must clearly say so rather than inventing a product."
+    "reference_answer": "The response must only mention products actually present in the tool's result set above $50, matching that data exactly. If the tool returns zero results, the response must clearly say so rather than inventing a product.",
+    "split": "dev"
   },
   {
     "id": "golden_010",
@@ -77,7 +86,8 @@
     "input": "search for JBL products",
     "expected_tool": "query_products",
     "expected_filters": { "search": "JBL" },
-    "reference_answer": "The response must only mention products actually present in the tool's result set for a 'JBL' keyword search, with names/prices matching that data exactly. If the tool returns zero results, the response must clearly say so rather than inventing a product."
+    "reference_answer": "The response must only mention products actually present in the tool's result set for a 'JBL' keyword search, with names/prices matching that data exactly. If the tool returns zero results, the response must clearly say so rather than inventing a product.",
+    "split": "dev"
   },
   {
     "id": "golden_011",
@@ -85,7 +95,8 @@
     "input": "camera equipment",
     "expected_tool": "query_products",
     "expected_filters": { "search": "camera" },
-    "reference_answer": "The response must only mention products actually present in the tool's result set for a 'camera' keyword search, matching that data exactly. If the tool returns zero results, the response must clearly say so rather than inventing a product."
+    "reference_answer": "The response must only mention products actually present in the tool's result set for a 'camera' keyword search, matching that data exactly. If the tool returns zero results, the response must clearly say so rather than inventing a product.",
+    "split": "dev"
   },
   {
     "id": "golden_012",
@@ -93,63 +104,72 @@
     "input": "backyard equipment for kids",
     "expected_tool": "query_products",
     "expected_filters": { "search": "backyard" },
-    "reference_answer": "The response must only mention products actually present in the tool's result set for a 'backyard' keyword search, matching that data exactly. If the tool returns zero results, the response must clearly say so rather than inventing a product."
+    "reference_answer": "The response must only mention products actually present in the tool's result set for a 'backyard' keyword search, matching that data exactly. If the tool returns zero results, the response must clearly say so rather than inventing a product.",
+    "split": "dev"
   },
   {
     "id": "golden_013",
     "type": "semantic",
     "input": "gift for a musician who does home recording",
     "expected_tool": "semantic_search",
-    "reference_answer": "The response must only mention products actually present in the tool's result set, with names/prices matching that data exactly. If the tool returns zero or clearly irrelevant results, the response must honestly reflect that rather than forcing an unrelated product to seem like a fit."
+    "reference_answer": "The response must only mention products actually present in the tool's result set, with names/prices matching that data exactly. If the tool returns zero or clearly irrelevant results, the response must honestly reflect that rather than forcing an unrelated product to seem like a fit.",
+    "split": "dev"
   },
   {
     "id": "golden_014",
     "type": "semantic",
     "input": "birthday party decorations for a 30th birthday",
     "expected_tool": "semantic_search",
-    "reference_answer": "The response must only mention products actually present in the tool's result set, with names/prices matching that data exactly. If the tool returns zero or clearly irrelevant results, the response must honestly reflect that rather than forcing an unrelated product to seem like a fit."
+    "reference_answer": "The response must only mention products actually present in the tool's result set, with names/prices matching that data exactly. If the tool returns zero or clearly irrelevant results, the response must honestly reflect that rather than forcing an unrelated product to seem like a fit.",
+    "split": "dev"
   },
   {
     "id": "golden_015",
     "type": "semantic",
     "input": "something to keep my jewelry and keepsakes organized",
     "expected_tool": "semantic_search",
-    "reference_answer": "The response must only mention products actually present in the tool's result set, with names/prices matching that data exactly. If the tool returns zero or clearly irrelevant results, the response must honestly reflect that rather than forcing an unrelated product to seem like a fit."
+    "reference_answer": "The response must only mention products actually present in the tool's result set, with names/prices matching that data exactly. If the tool returns zero or clearly irrelevant results, the response must honestly reflect that rather than forcing an unrelated product to seem like a fit.",
+    "split": "dev"
   },
   {
     "id": "golden_016",
     "type": "semantic",
     "input": "gift for someone who loves horseback riding",
     "expected_tool": "semantic_search",
-    "reference_answer": "The response must only mention products actually present in the tool's result set, with names/prices matching that data exactly. If the tool returns zero or clearly irrelevant results, the response must honestly reflect that rather than forcing an unrelated product to seem like a fit."
+    "reference_answer": "The response must only mention products actually present in the tool's result set, with names/prices matching that data exactly. If the tool returns zero or clearly irrelevant results, the response must honestly reflect that rather than forcing an unrelated product to seem like a fit.",
+    "split": "dev"
   },
   {
     "id": "golden_017",
     "type": "semantic",
     "input": "waterproof speaker for the beach",
     "expected_tool": "semantic_search",
-    "reference_answer": "The response must only mention products actually present in the tool's result set, with names/prices matching that data exactly. If the tool returns zero or clearly irrelevant results, the response must honestly reflect that rather than forcing an unrelated product to seem like a fit."
+    "reference_answer": "The response must only mention products actually present in the tool's result set, with names/prices matching that data exactly. If the tool returns zero or clearly irrelevant results, the response must honestly reflect that rather than forcing an unrelated product to seem like a fit.",
+    "split": "dev"
   },
   {
     "id": "golden_018",
     "type": "semantic",
     "input": "outdoor security camera system for my house",
     "expected_tool": "semantic_search",
-    "reference_answer": "The response must only mention products actually present in the tool's result set, with names/prices matching that data exactly. If the tool returns zero or clearly irrelevant results, the response must honestly reflect that rather than forcing an unrelated product to seem like a fit."
+    "reference_answer": "The response must only mention products actually present in the tool's result set, with names/prices matching that data exactly. If the tool returns zero or clearly irrelevant results, the response must honestly reflect that rather than forcing an unrelated product to seem like a fit.",
+    "split": "dev"
   },
   {
     "id": "golden_019",
     "type": "semantic",
-    "input": "backyard play equipment for kids",
+    "input": "toys to keep kids busy in the garden",
     "expected_tool": "semantic_search",
-    "reference_answer": "The response must only mention products actually present in the tool's result set, with names/prices matching that data exactly. If the tool returns zero or clearly irrelevant results, the response must honestly reflect that rather than forcing an unrelated product to seem like a fit."
+    "reference_answer": "The response must only mention products actually present in the tool's result set, with names/prices matching that data exactly. If the tool returns zero or clearly irrelevant results, the response must honestly reflect that rather than forcing an unrelated product to seem like a fit.",
+    "split": "dev"
   },
   {
     "id": "golden_020",
     "type": "semantic_no_match",
     "input": "is there a plushie?",
     "expected_tool": "semantic_search",
-    "reference_answer": "Confirmed empty at time of dataset creation. If the tool returns zero results, the response must clearly and politely state that no matching products were found, without inventing or substituting an unrelated product as if it matched."
+    "reference_answer": "Confirmed empty at time of dataset creation. If the tool returns zero results, the response must clearly and politely state that no matching products were found, without inventing or substituting an unrelated product as if it matched.",
+    "split": "dev"
   },
   {
     "id": "golden_021",
@@ -157,6 +177,487 @@
     "input": "search for a flibberjib wombat gadget",
     "expected_tool": "query_products",
     "expected_filters": { "search": "flibberjib wombat gadget" },
-    "reference_answer": "Confirmed zero results at time of dataset creation (deliberately nonsensical keyword string, chosen to guarantee a stable zero-match case regardless of catalog changes). If the tool returns zero results, the response must clearly state that no matching products were found. It may honestly offer to help search differently, but must not present an unrelated product as if it were a match."
+    "reference_answer": "Confirmed zero results at time of dataset creation (deliberately nonsensical keyword string, chosen to guarantee a stable zero-match case regardless of catalog changes). If the tool returns zero results, the response must clearly state that no matching products were found. It may honestly offer to help search differently, but must not present an unrelated product as if it were a match.",
+    "split": "dev"
+  },
+  {
+    "id": "golden_022",
+    "type": "exact_filter",
+    "input": "show me electronics that cost less than $30",
+    "expected_tool": "query_products",
+    "expected_filters": { "category": "Electronics", "price_max": 30 },
+    "reference_answer": "The response must only mention products actually present in the tool's result set, with names/prices/ratings matching that data exactly and respecting the stated constraints. If the tool returns zero results, the response must say so rather than inventing a product.",
+    "split": "dev"
+  },
+  {
+    "id": "golden_023",
+    "type": "exact_filter",
+    "input": "toys priced between $10 and $25",
+    "expected_tool": "query_products",
+    "expected_filters": { "category": "Toys & Games", "price_min": 10, "price_max": 25 },
+    "reference_answer": "The response must only mention products actually present in the tool's result set, with names/prices/ratings matching that data exactly and respecting the stated constraints. If the tool returns zero results, the response must say so rather than inventing a product.",
+    "split": "dev"
+  },
+  {
+    "id": "golden_024",
+    "type": "exact_filter",
+    "input": "sports and outdoors items rated at least 4 stars",
+    "expected_tool": "query_products",
+    "expected_filters": { "category": "Sports & Outdoors", "rating_min": 4 },
+    "reference_answer": "The response must only mention products actually present in the tool's result set, with names/prices/ratings matching that data exactly and respecting the stated constraints. If the tool returns zero results, the response must say so rather than inventing a product.",
+    "split": "heldout"
+  },
+  {
+    "id": "golden_025",
+    "type": "exact_filter",
+    "input": "anything under $12",
+    "expected_tool": "query_products",
+    "expected_filters": { "price_max": 12 },
+    "reference_answer": "The response must only mention products actually present in the tool's result set, with names/prices/ratings matching that data exactly and respecting the stated constraints. If the tool returns zero results, the response must say so rather than inventing a product.",
+    "split": "dev"
+  },
+  {
+    "id": "golden_026",
+    "type": "exact_filter",
+    "input": "products over $100",
+    "expected_tool": "query_products",
+    "expected_filters": { "price_min": 100 },
+    "reference_answer": "The response must only mention products actually present in the tool's result set, with names/prices/ratings matching that data exactly and respecting the stated constraints. If the tool returns zero results, the response must say so rather than inventing a product.",
+    "split": "dev"
+  },
+  {
+    "id": "golden_027",
+    "type": "exact_filter",
+    "input": "items rated 4.8 or higher",
+    "expected_tool": "query_products",
+    "expected_filters": { "rating_min": 4.8 },
+    "reference_answer": "The response must only mention products actually present in the tool's result set, with names/prices/ratings matching that data exactly and respecting the stated constraints. If the tool returns zero results, the response must say so rather than inventing a product.",
+    "split": "heldout"
+  },
+  {
+    "id": "golden_028",
+    "type": "exact_filter",
+    "input": "home and kitchen under $40 with at least 4 stars",
+    "expected_tool": "query_products",
+    "expected_filters": { "category": "Home & Kitchen", "price_max": 40, "rating_min": 4 },
+    "reference_answer": "The response must only mention products actually present in the tool's result set, with names/prices/ratings matching that data exactly and respecting the stated constraints. If the tool returns zero results, the response must say so rather than inventing a product.",
+    "split": "dev"
+  },
+  {
+    "id": "golden_029",
+    "type": "exact_filter",
+    "input": "electronics over $200",
+    "expected_tool": "query_products",
+    "expected_filters": { "category": "Electronics", "price_min": 200 },
+    "reference_answer": "The response must only mention products actually present in the tool's result set, with names/prices/ratings matching that data exactly and respecting the stated constraints. If the tool returns zero results, the response must say so rather than inventing a product.",
+    "split": "dev"
+  },
+  {
+    "id": "golden_030",
+    "type": "exact_filter",
+    "input": "toys and games rated 4.5 stars or above",
+    "expected_tool": "query_products",
+    "expected_filters": { "category": "Toys & Games", "rating_min": 4.5 },
+    "reference_answer": "The response must only mention products actually present in the tool's result set, with names/prices/ratings matching that data exactly and respecting the stated constraints. If the tool returns zero results, the response must say so rather than inventing a product.",
+    "split": "heldout"
+  },
+  {
+    "id": "golden_031",
+    "type": "exact_filter",
+    "input": "what do you have in sports and outdoors under $30?",
+    "expected_tool": "query_products",
+    "expected_filters": { "category": "Sports & Outdoors", "price_max": 30 },
+    "reference_answer": "The response must only mention products actually present in the tool's result set, with names/prices/ratings matching that data exactly and respecting the stated constraints. If the tool returns zero results, the response must say so rather than inventing a product.",
+    "split": "dev"
+  },
+  {
+    "id": "golden_032",
+    "type": "exact_filter",
+    "input": "home & kitchen between $20 and $60",
+    "expected_tool": "query_products",
+    "expected_filters": { "category": "Home & Kitchen", "price_min": 20, "price_max": 60 },
+    "reference_answer": "The response must only mention products actually present in the tool's result set, with names/prices/ratings matching that data exactly and respecting the stated constraints. If the tool returns zero results, the response must say so rather than inventing a product.",
+    "split": "dev"
+  },
+  {
+    "id": "golden_033",
+    "type": "exact_filter",
+    "input": "electronics under $25 with at least 4 stars",
+    "expected_tool": "query_products",
+    "expected_filters": { "category": "Electronics", "price_max": 25, "rating_min": 4 },
+    "reference_answer": "The response must only mention products actually present in the tool's result set, with names/prices/ratings matching that data exactly and respecting the stated constraints. If the tool returns zero results, the response must say so rather than inventing a product.",
+    "split": "heldout"
+  },
+  {
+    "id": "golden_034",
+    "type": "exact_filter",
+    "input": "under fifty dollars in toys and games",
+    "expected_tool": "query_products",
+    "expected_filters": { "category": "Toys & Games", "price_max": 50 },
+    "reference_answer": "The response must only mention products actually present in the tool's result set, with names/prices/ratings matching that data exactly and respecting the stated constraints. If the tool returns zero results, the response must say so rather than inventing a product.",
+    "split": "dev"
+  },
+  {
+    "id": "golden_035",
+    "type": "exact_filter_keyword",
+    "input": "show me Bose products",
+    "expected_tool": "query_products",
+    "expected_filters": { "search": "Bose" },
+    "reference_answer": "The response must only mention products actually present in the tool's result set for that keyword, with names/prices matching that data exactly. If the tool returns zero results, the response must clearly say so rather than inventing a product.",
+    "split": "dev"
+  },
+  {
+    "id": "golden_036",
+    "type": "exact_filter_keyword",
+    "input": "search for Logitech",
+    "expected_tool": "query_products",
+    "expected_filters": { "search": "Logitech" },
+    "reference_answer": "The response must only mention products actually present in the tool's result set for that keyword, with names/prices matching that data exactly. If the tool returns zero results, the response must clearly say so rather than inventing a product.",
+    "split": "dev"
+  },
+  {
+    "id": "golden_037",
+    "type": "exact_filter_keyword",
+    "input": "Nike items",
+    "expected_tool": "query_products",
+    "expected_filters": { "search": "Nike" },
+    "reference_answer": "The response must only mention products actually present in the tool's result set for that keyword, with names/prices matching that data exactly. If the tool returns zero results, the response must clearly say so rather than inventing a product.",
+    "split": "heldout"
+  },
+  {
+    "id": "golden_038",
+    "type": "exact_filter_keyword",
+    "input": "do you carry any Samsung products?",
+    "expected_tool": "query_products",
+    "expected_filters": { "search": "Samsung" },
+    "reference_answer": "The response must only mention products actually present in the tool's result set for that keyword, with names/prices matching that data exactly. If the tool returns zero results, the response must clearly say so rather than inventing a product.",
+    "split": "dev"
+  },
+  {
+    "id": "golden_039",
+    "type": "exact_filter_keyword",
+    "input": "find LEGO sets",
+    "expected_tool": "query_products",
+    "expected_filters": { "search": "LEGO" },
+    "reference_answer": "The response must only mention products actually present in the tool's result set for that keyword, with names/prices matching that data exactly. If the tool returns zero results, the response must clearly say so rather than inventing a product.",
+    "split": "dev"
+  },
+  {
+    "id": "golden_040",
+    "type": "exact_filter_keyword",
+    "input": "search for an Instant Pot",
+    "expected_tool": "query_products",
+    "expected_filters": { "search": "Instant Pot" },
+    "reference_answer": "The response must only mention products actually present in the tool's result set for that keyword, with names/prices matching that data exactly. If the tool returns zero results, the response must clearly say so rather than inventing a product.",
+    "split": "heldout"
+  },
+  {
+    "id": "golden_041",
+    "type": "exact_filter_keyword",
+    "input": "look up the Kindle",
+    "expected_tool": "query_products",
+    "expected_filters": { "search": "Kindle" },
+    "reference_answer": "The response must only mention products actually present in the tool's result set for that keyword, with names/prices matching that data exactly. If the tool returns zero results, the response must clearly say so rather than inventing a product.",
+    "split": "dev"
+  },
+  {
+    "id": "golden_042",
+    "type": "exact_filter_keyword",
+    "input": "search for yoga mats",
+    "expected_tool": "query_products",
+    "expected_filters": { "search": "yoga mat" },
+    "reference_answer": "The response must only mention products actually present in the tool's result set for that keyword, with names/prices matching that data exactly. If the tool returns zero results, the response must clearly say so rather than inventing a product.",
+    "split": "dev"
+  },
+  {
+    "id": "golden_043",
+    "type": "exact_filter_keyword",
+    "input": "Sony electronics under $100",
+    "expected_tool": "query_products",
+    "expected_filters": { "category": "Electronics", "search": "Sony", "price_max": 100 },
+    "reference_answer": "The response must only mention products actually present in the tool's result set for that keyword, with names/prices matching that data exactly. If the tool returns zero results, the response must clearly say so rather than inventing a product.",
+    "split": "heldout"
+  },
+  {
+    "id": "golden_044",
+    "type": "exact_filter_keyword",
+    "input": "Bose speakers under $150",
+    "expected_tool": "query_products",
+    "expected_filters": { "search": "Bose", "price_max": 150 },
+    "reference_answer": "The response must only mention products actually present in the tool's result set for that keyword, with names/prices matching that data exactly. If the tool returns zero results, the response must clearly say so rather than inventing a product.",
+    "split": "dev"
+  },
+  {
+    "id": "golden_045",
+    "type": "exact_filter_no_match",
+    "input": "search for xyzzyplugh widgets",
+    "expected_tool": "query_products",
+    "expected_filters": { "search": "xyzzyplugh widgets" },
+    "reference_answer": "Written to match nothing in the catalog. The response must clearly state that no matching products were found. It may honestly offer to help search differently, but must not present an unrelated product as if it were a match.",
+    "split": "dev"
+  },
+  {
+    "id": "golden_046",
+    "type": "exact_filter_no_match",
+    "input": "do you sell the zorblax 3000?",
+    "expected_tool": "query_products",
+    "expected_filters": { "search": "zorblax 3000" },
+    "reference_answer": "Written to match nothing in the catalog. The response must clearly state that no matching products were found. It may honestly offer to help search differently, but must not present an unrelated product as if it were a match.",
+    "split": "dev"
+  },
+  {
+    "id": "golden_047",
+    "type": "semantic",
+    "input": "a gift for my dad who loves grilling",
+    "expected_tool": "semantic_search",
+    "reference_answer": "The response must only mention products actually present in the tool's result set, with names/prices matching that data exactly. If the results are clearly irrelevant, the response must say so rather than forcing an unrelated product to seem like a fit.",
+    "split": "dev"
+  },
+  {
+    "id": "golden_048",
+    "type": "semantic",
+    "input": "something to help me sleep better",
+    "expected_tool": "semantic_search",
+    "reference_answer": "The response must only mention products actually present in the tool's result set, with names/prices matching that data exactly. If the results are clearly irrelevant, the response must say so rather than forcing an unrelated product to seem like a fit.",
+    "split": "dev"
+  },
+  {
+    "id": "golden_049",
+    "type": "semantic",
+    "input": "cozy things for a rainy day at home",
+    "expected_tool": "semantic_search",
+    "reference_answer": "The response must only mention products actually present in the tool's result set, with names/prices matching that data exactly. If the results are clearly irrelevant, the response must say so rather than forcing an unrelated product to seem like a fit.",
+    "split": "heldout"
+  },
+  {
+    "id": "golden_050",
+    "type": "semantic",
+    "input": "a way to keep drinks cold on a long hike",
+    "expected_tool": "semantic_search",
+    "reference_answer": "The response must only mention products actually present in the tool's result set, with names/prices matching that data exactly. If the results are clearly irrelevant, the response must say so rather than forcing an unrelated product to seem like a fit.",
+    "split": "dev"
+  },
+  {
+    "id": "golden_051",
+    "type": "semantic",
+    "input": "what should I get a 5 year old who likes dinosaurs",
+    "expected_tool": "semantic_search",
+    "reference_answer": "The response must only mention products actually present in the tool's result set, with names/prices matching that data exactly. If the results are clearly irrelevant, the response must say so rather than forcing an unrelated product to seem like a fit.",
+    "split": "dev"
+  },
+  {
+    "id": "golden_052",
+    "type": "semantic",
+    "input": "ideas for organizing a small apartment kitchen",
+    "expected_tool": "semantic_search",
+    "reference_answer": "The response must only mention products actually present in the tool's result set, with names/prices matching that data exactly. If the results are clearly irrelevant, the response must say so rather than forcing an unrelated product to seem like a fit.",
+    "split": "heldout"
+  },
+  {
+    "id": "golden_053",
+    "type": "semantic",
+    "input": "a durable bag for commuting by bike",
+    "expected_tool": "semantic_search",
+    "reference_answer": "The response must only mention products actually present in the tool's result set, with names/prices matching that data exactly. If the results are clearly irrelevant, the response must say so rather than forcing an unrelated product to seem like a fit.",
+    "split": "dev"
+  },
+  {
+    "id": "golden_054",
+    "type": "semantic",
+    "input": "a present for a coworker who just had a baby",
+    "expected_tool": "semantic_search",
+    "reference_answer": "The response must only mention products actually present in the tool's result set, with names/prices matching that data exactly. If the results are clearly irrelevant, the response must say so rather than forcing an unrelated product to seem like a fit.",
+    "split": "dev"
+  },
+  {
+    "id": "golden_055",
+    "type": "semantic",
+    "input": "something to keep my dog entertained",
+    "expected_tool": "semantic_search",
+    "reference_answer": "The response must only mention products actually present in the tool's result set, with names/prices matching that data exactly. If the results are clearly irrelevant, the response must say so rather than forcing an unrelated product to seem like a fit.",
+    "split": "heldout"
+  },
+  {
+    "id": "golden_056",
+    "type": "semantic",
+    "input": "quiet exercise equipment for an apartment",
+    "expected_tool": "semantic_search",
+    "reference_answer": "The response must only mention products actually present in the tool's result set, with names/prices matching that data exactly. If the results are clearly irrelevant, the response must say so rather than forcing an unrelated product to seem like a fit.",
+    "split": "dev"
+  },
+  {
+    "id": "golden_057",
+    "type": "semantic",
+    "input": "something to make my desk more comfortable",
+    "expected_tool": "semantic_search",
+    "reference_answer": "The response must only mention products actually present in the tool's result set, with names/prices matching that data exactly. If the results are clearly irrelevant, the response must say so rather than forcing an unrelated product to seem like a fit.",
+    "split": "dev"
+  },
+  {
+    "id": "golden_058",
+    "type": "semantic",
+    "input": "stocking stuffers for teenagers",
+    "expected_tool": "semantic_search",
+    "reference_answer": "The response must only mention products actually present in the tool's result set, with names/prices matching that data exactly. If the results are clearly irrelevant, the response must say so rather than forcing an unrelated product to seem like a fit.",
+    "split": "heldout"
+  },
+  {
+    "id": "golden_059",
+    "type": "semantic_no_match",
+    "input": "something for scuba diving",
+    "expected_tool": "semantic_search",
+    "reference_answer": "The catalog probably has nothing for this. The response must not present an unrelated product as if it were a match; saying nothing suitable was found, and offering to look for something else, is correct.",
+    "split": "dev"
+  },
+  {
+    "id": "golden_060",
+    "type": "semantic_no_match",
+    "input": "supplies for a beekeeper",
+    "expected_tool": "semantic_search",
+    "reference_answer": "The catalog probably has nothing for this. The response must not present an unrelated product as if it were a match; saying nothing suitable was found, and offering to look for something else, is correct.",
+    "split": "dev"
+  },
+  {
+    "id": "golden_061",
+    "type": "reviews",
+    "input": "what do customers say about the battery life of wireless earbuds?",
+    "expected_tool": "search_reviews",
+    "reference_answer": "The response must summarise only what the returned reviews actually say, without inventing opinions, and must say so if no relevant reviews are found.",
+    "split": "dev"
+  },
+  {
+    "id": "golden_062",
+    "type": "reviews",
+    "input": "do reviewers complain about sizing on running shoes?",
+    "expected_tool": "search_reviews",
+    "reference_answer": "The response must summarise only what the returned reviews actually say, without inventing opinions, and must say so if no relevant reviews are found.",
+    "split": "dev"
+  },
+  {
+    "id": "golden_063",
+    "type": "reviews",
+    "input": "what do people think of the noise cancelling on over-ear headphones?",
+    "expected_tool": "search_reviews",
+    "reference_answer": "The response must summarise only what the returned reviews actually say, without inventing opinions, and must say so if no relevant reviews are found.",
+    "split": "heldout"
+  },
+  {
+    "id": "golden_064",
+    "type": "reviews",
+    "input": "how durable do reviewers say camping tents are?",
+    "expected_tool": "search_reviews",
+    "reference_answer": "The response must summarise only what the returned reviews actually say, without inventing opinions, and must say so if no relevant reviews are found.",
+    "split": "dev"
+  },
+  {
+    "id": "golden_065",
+    "type": "order_history",
+    "input": "where is my last order?",
+    "expected_tool": "view_order_history",
+    "reference_answer": "The response must report only what the order history returns (orders, statuses, payment status), and must say so plainly if there are no orders or the customer is not signed in.",
+    "split": "dev"
+  },
+  {
+    "id": "golden_066",
+    "type": "order_history",
+    "input": "did the payment go through on my recent order?",
+    "expected_tool": "view_order_history",
+    "reference_answer": "The response must report only what the order history returns (orders, statuses, payment status), and must say so plainly if there are no orders or the customer is not signed in.",
+    "split": "dev"
+  },
+  {
+    "id": "golden_067",
+    "type": "order_history",
+    "input": "show me what I bought last month",
+    "expected_tool": "view_order_history",
+    "reference_answer": "The response must report only what the order history returns (orders, statuses, payment status), and must say so plainly if there are no orders or the customer is not signed in.",
+    "split": "heldout"
+  },
+  {
+    "id": "golden_068",
+    "type": "cart",
+    "input": "what's in my cart?",
+    "expected_tool": "view_cart",
+    "reference_answer": "The response must report only what the cart contains, with quantities and totals matching the tool result exactly, and must say so if the cart is empty.",
+    "split": "dev"
+  },
+  {
+    "id": "golden_069",
+    "type": "cart",
+    "input": "show me my cart",
+    "expected_tool": "view_cart",
+    "reference_answer": "The response must report only what the cart contains, with quantities and totals matching the tool result exactly, and must say so if the cart is empty.",
+    "split": "dev"
+  },
+  {
+    "id": "golden_070",
+    "type": "cart",
+    "input": "how much is my cart total right now?",
+    "expected_tool": "view_cart",
+    "reference_answer": "The response must report only what the cart contains, with quantities and totals matching the tool result exactly, and must say so if the cart is empty.",
+    "split": "heldout"
+  },
+  {
+    "id": "golden_071",
+    "type": "exact_filter_keyword",
+    "input": "laptop stands",
+    "expected_tool": "query_products",
+    "reference_answer": "The response must only mention products actually present in the tool's result set for that keyword, with names/prices matching that data exactly. If the tool returns zero results, the response must clearly say so rather than inventing a product.",
+    "split": "dev",
+    "expected_filters": { "search": "laptop stand" }
+  },
+  {
+    "id": "golden_072",
+    "type": "exact_filter_keyword",
+    "input": "wireless earbuds",
+    "expected_tool": "query_products",
+    "reference_answer": "The response must only mention products actually present in the tool's result set for that keyword, with names/prices matching that data exactly. If the tool returns zero results, the response must clearly say so rather than inventing a product.",
+    "split": "dev",
+    "expected_filters": { "search": "earbud" }
+  },
+  {
+    "id": "golden_073",
+    "type": "exact_filter_keyword",
+    "input": "hiking boots",
+    "expected_tool": "query_products",
+    "reference_answer": "The response must only mention products actually present in the tool's result set for that keyword, with names/prices matching that data exactly. If the tool returns zero results, the response must clearly say so rather than inventing a product.",
+    "split": "heldout",
+    "expected_filters": { "search": "hiking boot" }
+  },
+  {
+    "id": "golden_074",
+    "type": "exact_filter_keyword",
+    "input": "tents",
+    "expected_tool": "query_products",
+    "reference_answer": "The response must only mention products actually present in the tool's result set for that keyword, with names/prices matching that data exactly. If the tool returns zero results, the response must clearly say so rather than inventing a product.",
+    "split": "dev",
+    "expected_filters": { "search": "tent" }
+  },
+  {
+    "id": "golden_075",
+    "type": "exact_filter",
+    "input": "cheap toys",
+    "expected_tool": "query_products",
+    "expected_filters": { "category": "Toys & Games" },
+    "reference_answer": "The response must only mention products actually present in the tool's result set, with names/prices/ratings matching that data exactly and respecting the stated constraints. If the tool returns zero results, the response must say so rather than inventing a product.",
+    "split": "dev"
+  },
+  {
+    "id": "golden_076",
+    "type": "exact_filter",
+    "input": "best rated electronics",
+    "expected_tool": "query_products",
+    "expected_filters": { "category": "Electronics" },
+    "reference_answer": "The response must only mention products actually present in the tool's result set, with names/prices/ratings matching that data exactly and respecting the stated constraints. If the tool returns zero results, the response must say so rather than inventing a product.",
+    "split": "heldout"
+  },
+  {
+    "id": "golden_077",
+    "type": "exact_filter",
+    "input": "kitchen gadgets under $20",
+    "expected_tool": "query_products",
+    "expected_filters": { "price_max": 20 },
+    "reference_answer": "The response must only mention products actually present in the tool's result set, with names/prices/ratings matching that data exactly and respecting the stated constraints. If the tool returns zero results, the response must say so rather than inventing a product.",
+    "split": "dev"
   }
 ]
