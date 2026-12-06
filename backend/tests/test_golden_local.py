@@ -1,6 +1,7 @@
 """Tests for the local-model golden runner (run_golden_local.py): the turn loop
 is driven by fake model replies, so no server or model is needed."""
 
+import io
 import json
 
 import pytest
@@ -216,9 +217,10 @@ def test_missing_key_or_env_file_gives_none(tmp_path, monkeypatch):
     assert runner.resolve_api_key("GROQ_TEST_KEY", str(tmp_path / "nope.env")) is None
 
 
-def _rate_limited(retry_after):
+def _rate_limited(retry_after, message=None):
     headers = {"Retry-After": retry_after} if retry_after is not None else {}
-    return runner.urllib.error.HTTPError("http://x", 429, "Too Many Requests", headers, None)
+    body = json.dumps({"error": {"message": message}}).encode() if message else b"{}"
+    return runner.urllib.error.HTTPError("http://x", 429, "Too Many Requests", headers, io.BytesIO(body))
 
 
 class _Ok:
@@ -297,6 +299,68 @@ def test_dataset_and_split_options_default_to_the_golden_set():
 
     args = runner.build_parser().parse_args(["--model", "m", "--dataset", "x.json", "--split", "heldout"])
     assert (args.dataset, args.split) == ("x.json", "heldout")
+
+
+def _urlopen_raising(monkeypatch, error):
+    waits, calls = [], []
+    monkeypatch.setattr(runner.time, "sleep", waits.append)
+
+    def fake_urlopen(request, timeout):
+        calls.append(1)
+        raise error
+
+    monkeypatch.setattr(runner.urllib.request, "urlopen", fake_urlopen)
+    return waits, calls
+
+
+def test_a_retry_after_longer_than_the_cap_stops_the_run_without_waiting(monkeypatch):
+    waits, calls = _urlopen_raising(monkeypatch, _rate_limited("406"))
+
+    with pytest.raises(runner.QuotaExhausted):
+        runner.http_post("http://x", 5)({})
+
+    assert waits == [] and len(calls) == 1
+
+
+def test_a_daily_limit_message_stops_the_run_even_with_a_short_retry_after(monkeypatch):
+    message = "Rate limit reached on tokens per day (TPD): Limit 200000, Used 199415. Please try again in 6m45s."
+    waits, calls = _urlopen_raising(monkeypatch, _rate_limited("5", message))
+
+    with pytest.raises(runner.QuotaExhausted, match="tokens per day"):
+        runner.http_post("http://x", 5)({})
+
+    assert waits == [] and len(calls) == 1
+
+
+def test_a_quota_error_is_not_scored_as_a_wrong_answer():
+    def post(body):
+        raise runner.QuotaExhausted("daily cap")
+
+    with pytest.raises(runner.QuotaExhausted):
+        _run(ITEM_SEMANTIC, post)
+
+
+def test_the_run_stops_and_writes_nothing_when_the_quota_runs_out(tmp_path, monkeypatch):
+    dataset, output = tmp_path / "d.json", tmp_path / "out.json"
+    dataset.write_text(json.dumps([ITEM_SEMANTIC, ITEM_FILTER]))
+
+    def quota_post(body):
+        raise runner.QuotaExhausted("tokens per day exhausted")
+
+    monkeypatch.setattr(runner, "http_post", lambda *a, **k: quota_post)
+    monkeypatch.setattr(runner, "build_tools", lambda: [])
+    monkeypatch.setattr(runner, "load_system_prompt", lambda: "prompt")
+    monkeypatch.setattr(runner, "categories_reply", lambda: "{}")
+    monkeypatch.setattr(
+        runner.sys, "argv", ["run_golden_local.py", "--model", "m", "--dataset", str(dataset), "--output", str(output)]
+    )
+
+    with pytest.raises(SystemExit) as stopped:
+        runner.main()
+
+    assert "stopped before g2 (0 of 2 scored)" in str(stopped.value)
+    assert "tokens per day exhausted" in str(stopped.value)
+    assert not output.exists()
 
 
 def test_the_system_prompt_does_not_quote_a_golden_input():
