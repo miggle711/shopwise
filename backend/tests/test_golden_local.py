@@ -372,3 +372,44 @@ def test_the_system_prompt_does_not_quote_a_golden_input():
     quoted = [i["id"] for i in load_dataset(runner.DATASET_PATH) if i["input"].strip().lower() in prompt]
 
     assert quoted == []
+
+
+def _run_main(monkeypatch, tmp_path, argv_extra):
+    """Run main() against one item with a stand-in endpoint; returns the key http_post was built with."""
+    dataset = tmp_path / "d.json"
+    dataset.write_text(json.dumps([ITEM_SEMANTIC]))
+    seen = {}
+
+    def fake_http_post(url, timeout, api_key=None):
+        seen["api_key"] = api_key
+        return lambda body: _reply(("semantic_search", {"query": "x"}))
+
+    monkeypatch.setattr(runner, "http_post", fake_http_post)
+    monkeypatch.setattr(runner, "build_tools", lambda: [])
+    monkeypatch.setattr(runner, "load_system_prompt", lambda: "prompt")
+    monkeypatch.setattr(runner, "categories_reply", lambda: "{}")
+    monkeypatch.setattr(
+        runner.sys,
+        "argv",
+        ["run_golden_local.py", "--model", "m", "--dataset", str(dataset), "--output", str(tmp_path / "o.json"), *argv_extra],
+    )
+    runner.main()
+    return seen["api_key"]
+
+
+def test_a_google_api_key_is_not_shadowed_by_the_placeholder(tmp_path, monkeypatch):
+    # The runner sets a placeholder GOOGLE_API_KEY for app.config. Looking the real key up
+    # afterwards found the placeholder first and sent it, so Gemini answered 400.
+    env_file = tmp_path / ".env"
+    env_file.write_text("GOOGLE_API_KEY=the-real-key\n")
+    monkeypatch.delenv("GOOGLE_API_KEY", raising=False)
+
+    key = _run_main(monkeypatch, tmp_path, ["--api-key-env", "GOOGLE_API_KEY", "--env-file", str(env_file)])
+
+    assert key == "the-real-key"
+
+
+def test_no_key_is_sent_without_api_key_env(tmp_path, monkeypatch):
+    monkeypatch.delenv("GOOGLE_API_KEY", raising=False)
+
+    assert _run_main(monkeypatch, tmp_path, []) is None
