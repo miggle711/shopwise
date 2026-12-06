@@ -42,6 +42,12 @@ from golden_scoring import format_report, load_dataset, score_error, score_item,
 BACKEND_DIR = os.path.dirname(os.path.abspath(__file__))
 DATASET_PATH = os.path.join(BACKEND_DIR, "golden_dataset.json")
 MAX_RATE_LIMIT_RETRIES = 5
+MAX_RATE_LIMIT_WAIT = 120.0  # a longer Retry-After means a daily cap, not a per-minute one
+
+
+class QuotaExhausted(Exception):
+    """The API wants us back much later (a daily cap). Waiting request by request would only
+    record every remaining item as a failure, so the run stops instead."""
 DEFAULT_URL = "http://127.0.0.1:8765/v1/chat/completions"
 
 
@@ -73,6 +79,18 @@ def categories_reply() -> str:
     return json.dumps({"categories": [{"name": n, "icon": ""} for n in CATEGORY_NAMES]})
 
 
+def _error_message(error: urllib.error.HTTPError) -> str:
+    """The API's own explanation of an error, or "" if there isn't a readable one."""
+    try:
+        body = error.read().decode("utf-8", "replace")
+    except Exception:
+        return ""
+    try:
+        return str(json.loads(body)["error"]["message"])
+    except (ValueError, KeyError, TypeError):
+        return body.strip()[:300]
+
+
 def http_post(url: str, timeout: float, api_key: str | None = None):
     # Hosted APIs behind Cloudflare (Groq) reject urllib's default user agent with a 403.
     headers = {"Content-Type": "application/json", "User-Agent": "shopwise-golden-runner/1.0"}
@@ -88,13 +106,18 @@ def http_post(url: str, timeout: float, api_key: str | None = None):
                 with urllib.request.urlopen(request, timeout=timeout) as response:
                     return json.load(response)
             except urllib.error.HTTPError as e:
-                if e.code != 429 or attempt > MAX_RATE_LIMIT_RETRIES:
+                if e.code != 429:
                     raise
+                detail = _error_message(e)
                 try:
-                    wait = float(e.headers.get("Retry-After", ""))
+                    retry_after = float(e.headers.get("Retry-After", ""))
                 except ValueError:
-                    wait = 15.0
-                wait = min(max(wait, 1.0), 120.0)
+                    retry_after = None
+                if "per day" in detail.lower() or (retry_after is not None and retry_after > MAX_RATE_LIMIT_WAIT):
+                    raise QuotaExhausted(detail or "429 Too Many Requests, retry-after " + str(retry_after)) from e
+                if attempt > MAX_RATE_LIMIT_RETRIES:
+                    raise
+                wait = min(max(retry_after if retry_after is not None else 15.0, 1.0), MAX_RATE_LIMIT_WAIT)
                 print(f"  rate limited, waiting {wait:.0f}s", file=sys.stderr, flush=True)
                 time.sleep(wait)
 
@@ -133,6 +156,8 @@ def run_item(item, *, post, model, system_prompt, tools, category_reply, max_tur
             messages.append({"role": "assistant", "content": message.get("content") or "", "tool_calls": raw})
             messages += [{"role": "tool", "tool_call_id": c["id"], "content": category_reply} for c in raw]
         return score_item(item, calls)
+    except QuotaExhausted:
+        raise
     except Exception as e:
         return score_error(item, f"{type(e).__name__}: {e}")
 
@@ -221,7 +246,13 @@ def main():
         if i and args.delay:
             time.sleep(args.delay)
         started = time.time()
-        score = run_item(item, **context)
+        try:
+            score = run_item(item, **context)
+        except QuotaExhausted as e:
+            sys.exit(
+                f"stopped before {item['id']} ({len(scores)} of {len(items)} scored): {e}\n"
+                "Nothing was written: a partial run would read as a score."
+            )
         scores.append(score)
         print(
             f"{item['id']} {time.time() - started:5.1f}s tool={score['tool_correct']} "
