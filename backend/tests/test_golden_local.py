@@ -297,3 +297,14 @@ def test_dataset_and_split_options_default_to_the_golden_set():
 
     args = runner.build_parser().parse_args(["--model", "m", "--dataset", "x.json", "--split", "heldout"])
     assert (args.dataset, args.split) == ("x.json", "heldout")
+
+
+def test_the_system_prompt_does_not_quote_a_golden_input():
+    """A prompt that quotes dataset items scores well for the wrong reason, and the held-out
+    split stops meaning anything. Examples in the prompt must differ from every item."""
+    from golden_scoring import load_dataset
+
+    prompt = runner.load_system_prompt().lower()
+    quoted = [i["id"] for i in load_dataset(runner.DATASET_PATH) if i["input"].strip().lower() in prompt]
+
+    assert quoted == []
