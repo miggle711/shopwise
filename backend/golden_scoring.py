@@ -26,13 +26,25 @@ KEYWORD_FILTERS = {"search"}
 IGNORED_ARGS = {"limit"}
 
 
+def _value_matches(key: str, want: Any, got: Any) -> bool:
+    if key in NUMERIC_FILTERS:
+        try:
+            return math.isclose(float(got), float(want), abs_tol=1e-9)
+        except (TypeError, ValueError):
+            return False
+    if key in KEYWORD_FILTERS:
+        return str(want).lower() in str(got).lower()
+    return str(got).strip().lower() == str(want).strip().lower()
+
+
 def _filters_match(expected: Dict[str, Any], actual: Dict[str, Any]) -> Dict[str, Any]:
     """Compare one tool call's args to the expected filters.
 
     Every expected key must match, and the call must not add filters the user
     never asked for (an extra constraint changes which products come back).
     Args the model left as ``None`` are treated as not provided, and
-    IGNORED_ARGS (page size) are not filters.
+    IGNORED_ARGS (page size) are not filters. An expected value may be a list
+    of exact accepted values (see "over $30" in the dataset: 30 or 30.01).
     """
     actual = {k: v for k, v in actual.items() if v is not None and k not in IGNORED_ARGS}
     problems: List[str] = []
@@ -42,17 +54,10 @@ def _filters_match(expected: Dict[str, Any], actual: Dict[str, Any]) -> Dict[str
             problems.append(f"missing {key}={want!r}")
             continue
         got = actual[key]
-        if key in NUMERIC_FILTERS:
-            try:
-                ok = math.isclose(float(got), float(want), abs_tol=1e-9)
-            except (TypeError, ValueError):
-                ok = False
-        elif key in KEYWORD_FILTERS:
-            ok = str(want).lower() in str(got).lower()
-        else:
-            ok = str(got).strip().lower() == str(want).strip().lower()
-        if not ok:
-            problems.append(f"{key}: expected {want!r}, got {got!r}")
+        # A list is a set of exact accepted values: the dataset says which readings count.
+        if any(_value_matches(key, w, got) for w in (want if isinstance(want, list) else [want])):
+            continue
+        problems.append(f"{key}: expected {want!r}, got {got!r}")
 
     for key in actual:
         if key not in expected:

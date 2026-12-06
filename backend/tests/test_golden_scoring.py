@@ -100,6 +100,36 @@ def test_page_size_does_not_stand_in_for_a_missing_filter():
     assert "missing price_max=20" in s["filter_problems"][0]
 
 
+def _over_30():
+    return _item(expected_filters={"category": "Home & Kitchen", "price_min": [30, 30.01]})
+
+
+def test_a_list_of_accepted_values_takes_either_exact_value():
+    for price in (30, 30.01):
+        s = score_item(_over_30(), [_call("query_products", category="Home & Kitchen", price_min=price)])
+        assert s["filters_correct"] is True, price
+
+
+def test_a_list_does_not_accept_the_wrong_direction_or_a_value_not_listed():
+    for price in (29.99, 30.02, 31):
+        s = score_item(_over_30(), [_call("query_products", category="Home & Kitchen", price_min=price)])
+        assert s["filters_correct"] is False, price
+        assert "price_min: expected [30, 30.01]" in s["filter_problems"][0]
+
+
+def test_a_plain_number_is_still_exact():
+    # "between $50 and $100" has no accepted alternatives: 50.01 is a narrower search than asked for.
+    item = _item(expected_filters={"category": "Electronics", "price_min": 50, "price_max": 100})
+    assert score_item(item, [_call("query_products", category="Electronics", price_min=50, price_max=100)])["filters_correct"]
+    assert not score_item(item, [_call("query_products", category="Electronics", price_min=50.01, price_max=100)])["filters_correct"]
+
+
+def test_a_missing_filter_is_still_missing_when_a_list_was_expected():
+    s = score_item(_over_30(), [_call("query_products", category="Home & Kitchen")])
+    assert s["filters_correct"] is False
+    assert "missing price_min=[30, 30.01]" in s["filter_problems"][0]
+
+
 def test_none_args_are_treated_as_not_provided():
     s = score_item(
         _item(),
@@ -236,3 +266,17 @@ def test_limit_argument_rejects_negative_values():
     assert non_negative_int("0") == 0
     with pytest.raises(argparse.ArgumentTypeError):
         non_negative_int("-1")
+
+
+def test_golden_dataset_price_lists_only_accept_the_stated_number_or_the_strict_reading():
+    """Search is inclusive (gte/lte), so "over $30" may be 30 or 30.01 and "under $20" 20 or 19.99.
+    A list that accepts anything else would hide a wrong-direction answer."""
+    for i in load_dataset(DATASET_PATH):
+        for key, want in (i.get("expected_filters") or {}).items():
+            if not isinstance(want, list):
+                continue
+            assert key in {"price_min", "price_max"}, (i["id"], key)
+            stated, strict = want
+            expected_strict = round(stated + 0.01, 2) if key == "price_min" else round(stated - 0.01, 2)
+            assert strict == expected_strict, (i["id"], want)
+            assert "between" not in i["input"].lower(), i["id"]  # inclusive wording stays exact

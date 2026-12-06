@@ -4,7 +4,7 @@
     "type": "exact_filter",
     "input": "electronics under $20",
     "expected_tool": "query_products",
-    "expected_filters": { "category": "Electronics", "price_max": 20 },
+    "expected_filters": { "category": "Electronics", "price_max": [20, 19.99] },
     "reference_answer": "The response must only mention products actually present in the tool's result set for this filter, with prices/ratings matching that data exactly. If the tool returns matching products, the response should list them accurately. If the tool returns zero results, the response must clearly say no matching products were found rather than inventing one.",
     "split": "dev"
   },
@@ -31,7 +31,7 @@
     "type": "exact_filter",
     "input": "home and kitchen items under $15",
     "expected_tool": "query_products",
-    "expected_filters": { "category": "Home & Kitchen", "price_max": 15 },
+    "expected_filters": { "category": "Home & Kitchen", "price_max": [15, 14.99] },
     "reference_answer": "The response must only mention products actually present in the tool's result set at or below $15, matching that data exactly. If the tool returns zero results, the response must clearly say so rather than inventing a product.",
     "split": "dev"
   },
@@ -40,7 +40,7 @@
     "type": "exact_filter",
     "input": "home and kitchen products over $30",
     "expected_tool": "query_products",
-    "expected_filters": { "category": "Home & Kitchen", "price_min": 30 },
+    "expected_filters": { "category": "Home & Kitchen", "price_min": [30, 30.01] },
     "reference_answer": "The response must only mention products actually present in the tool's result set above $30, matching that data exactly. If the tool returns zero results, the response must clearly say so rather than inventing a product.",
     "split": "dev"
   },
@@ -49,7 +49,7 @@
     "type": "exact_filter",
     "input": "sports and outdoors gear under $15",
     "expected_tool": "query_products",
-    "expected_filters": { "category": "Sports & Outdoors", "price_max": 15 },
+    "expected_filters": { "category": "Sports & Outdoors", "price_max": [15, 14.99] },
     "reference_answer": "The response must only mention products actually present in the tool's result set at or below $15, matching that data exactly. If the tool returns zero results, the response must clearly say so rather than inventing a product.",
     "split": "dev"
   },
@@ -58,7 +58,7 @@
     "type": "exact_filter",
     "input": "sports and outdoors products above $50 with at least a 4.5 rating",
     "expected_tool": "query_products",
-    "expected_filters": { "category": "Sports & Outdoors", "rating_min": 4.5, "price_min": 50 },
+    "expected_filters": { "category": "Sports & Outdoors", "rating_min": 4.5, "price_min": [50, 50.01] },
     "reference_answer": "The response must only mention products actually present in the tool's result set matching both the price and rating constraints, with values matching that data exactly. If the tool returns zero results, the response must clearly say so rather than inventing a product.",
     "split": "dev"
   },
@@ -67,7 +67,7 @@
     "type": "exact_filter",
     "input": "toys and games under $10",
     "expected_tool": "query_products",
-    "expected_filters": { "category": "Toys & Games", "price_max": 10 },
+    "expected_filters": { "category": "Toys & Games", "price_max": [10, 9.99] },
     "reference_answer": "The response must only mention products actually present in the tool's result set at or below $10, matching that data exactly. If the tool returns zero results, the response must clearly say so rather than inventing a product.",
     "split": "dev"
   },
@@ -76,7 +76,7 @@
     "type": "exact_filter",
     "input": "toys and games priced above $50",
     "expected_tool": "query_products",
-    "expected_filters": { "category": "Toys & Games", "price_min": 50 },
+    "expected_filters": { "category": "Toys & Games", "price_min": [50, 50.01] },
     "reference_answer": "The response must only mention products actually present in the tool's result set above $50, matching that data exactly. If the tool returns zero results, the response must clearly say so rather than inventing a product.",
     "split": "dev"
   },
@@ -185,7 +185,7 @@
     "type": "exact_filter",
     "input": "show me electronics that cost less than $30",
     "expected_tool": "query_products",
-    "expected_filters": { "category": "Electronics", "price_max": 30 },
+    "expected_filters": { "category": "Electronics", "price_max": [30, 29.99] },
     "reference_answer": "The response must only mention products actually present in the tool's result set, with names/prices/ratings matching that data exactly and respecting the stated constraints. If the tool returns zero results, the response must say so rather than inventing a product.",
     "split": "dev"
   },
@@ -212,7 +212,7 @@
     "type": "exact_filter",
     "input": "anything under $12",
     "expected_tool": "query_products",
-    "expected_filters": { "price_max": 12 },
+    "expected_filters": { "price_max": [12, 11.99] },
     "reference_answer": "The response must only mention products actually present in the tool's result set, with names/prices/ratings matching that data exactly and respecting the stated constraints. If the tool returns zero results, the response must say so rather than inventing a product.",
     "split": "dev"
   },
@@ -221,7 +221,7 @@
     "type": "exact_filter",
     "input": "products over $100",
     "expected_tool": "query_products",
-    "expected_filters": { "price_min": 100 },
+    "expected_filters": { "price_min": [100, 100.01] },
     "reference_answer": "The response must only mention products actually present in the tool's result set, with names/prices/ratings matching that data exactly and respecting the stated constraints. If the tool returns zero results, the response must say so rather than inventing a product.",
     "split": "dev"
   },
@@ -239,7 +239,7 @@
     "type": "exact_filter",
     "input": "home and kitchen under $40 with at least 4 stars",
     "expected_tool": "query_products",
-    "expected_filters": { "category": "Home & Kitchen", "price_max": 40, "rating_min": 4 },
+    "expected_filters": { "category": "Home & Kitchen", "price_max": [40, 39.99], "rating_min": 4 },
     "reference_answer": "The response must only mention products actually present in the tool's result set, with names/prices/ratings matching that data exactly and respecting the stated constraints. If the tool returns zero results, the response must say so rather than inventing a product.",
     "split": "dev"
   },
@@ -248,7 +248,7 @@
     "type": "exact_filter",
     "input": "electronics over $200",
     "expected_tool": "query_products",
-    "expected_filters": { "category": "Electronics", "price_min": 200 },
+    "expected_filters": { "category": "Electronics", "price_min": [200, 200.01] },
     "reference_answer": "The response must only mention products actually present in the tool's result set, with names/prices/ratings matching that data exactly and respecting the stated constraints. If the tool returns zero results, the response must say so rather than inventing a product.",
     "split": "dev"
   },
@@ -266,7 +266,7 @@
     "type": "exact_filter",
     "input": "what do you have in sports and outdoors under $30?",
     "expected_tool": "query_products",
-    "expected_filters": { "category": "Sports & Outdoors", "price_max": 30 },
+    "expected_filters": { "category": "Sports & Outdoors", "price_max": [30, 29.99] },
     "reference_answer": "The response must only mention products actually present in the tool's result set, with names/prices/ratings matching that data exactly and respecting the stated constraints. If the tool returns zero results, the response must say so rather than inventing a product.",
     "split": "dev"
   },
@@ -284,7 +284,7 @@
     "type": "exact_filter",
     "input": "electronics under $25 with at least 4 stars",
     "expected_tool": "query_products",
-    "expected_filters": { "category": "Electronics", "price_max": 25, "rating_min": 4 },
+    "expected_filters": { "category": "Electronics", "price_max": [25, 24.99], "rating_min": 4 },
     "reference_answer": "The response must only mention products actually present in the tool's result set, with names/prices/ratings matching that data exactly and respecting the stated constraints. If the tool returns zero results, the response must say so rather than inventing a product.",
     "split": "heldout"
   },
@@ -293,7 +293,7 @@
     "type": "exact_filter",
     "input": "under fifty dollars in toys and games",
     "expected_tool": "query_products",
-    "expected_filters": { "category": "Toys & Games", "price_max": 50 },
+    "expected_filters": { "category": "Toys & Games", "price_max": [50, 49.99] },
     "reference_answer": "The response must only mention products actually present in the tool's result set, with names/prices/ratings matching that data exactly and respecting the stated constraints. If the tool returns zero results, the response must say so rather than inventing a product.",
     "split": "dev"
   },
@@ -374,7 +374,7 @@
     "type": "exact_filter_keyword",
     "input": "Sony electronics under $100",
     "expected_tool": "query_products",
-    "expected_filters": { "category": "Electronics", "search": "Sony", "price_max": 100 },
+    "expected_filters": { "category": "Electronics", "search": "Sony", "price_max": [100, 99.99] },
     "reference_answer": "The response must only mention products actually present in the tool's result set for that keyword, with names/prices matching that data exactly. If the tool returns zero results, the response must clearly say so rather than inventing a product.",
     "split": "heldout"
   },
@@ -383,7 +383,7 @@
     "type": "exact_filter_keyword",
     "input": "Bose speakers under $150",
     "expected_tool": "query_products",
-    "expected_filters": { "search": "Bose", "price_max": 150 },
+    "expected_filters": { "search": "Bose", "price_max": [150, 149.99] },
     "reference_answer": "The response must only mention products actually present in the tool's result set for that keyword, with names/prices matching that data exactly. If the tool returns zero results, the response must clearly say so rather than inventing a product.",
     "split": "dev"
   },
@@ -656,7 +656,7 @@
     "type": "exact_filter",
     "input": "kitchen gadgets under $20",
     "expected_tool": "query_products",
-    "expected_filters": { "price_max": 20 },
+    "expected_filters": { "price_max": [20, 19.99] },
     "reference_answer": "The response must only mention products actually present in the tool's result set, with names/prices/ratings matching that data exactly and respecting the stated constraints. If the tool returns zero results, the response must say so rather than inventing a product.",
     "split": "dev"
   }

@@ -336,6 +336,7 @@ Every item has a `split`: `dev` is what you tune the prompt and tools against, `
 
 Labels follow these rules, so an item's expected tool isn't a judgement call:
 - `query_products` when the request states a category, a price or a rating, names a brand or product, says "search for X", or is a bare product type ("tents"). Expected filters hold exactly what the user stated and nothing more: a filter the user never gave is an error even when it is a sensible guess (a Kindle isn't automatically Electronics), because a wrong guess hides results. A vague word like "cheap" or "best rated" gets no invented number.
+- Price boundaries. Search is inclusive (`price_min` is >=, `price_max` is <=), so a model writing 30.01 for "over $30" is more exact than 30. For "over" and "above" the dataset accepts the stated number or +0.01, and for "under" and "less than" the stated number or -0.01, as a list of exact values (`"price_min": [30, 30.01]`). "Between" and "at least" stay a single exact number, and a value on the wrong side of the limit (29.99 for "over $30") still fails.
 - `semantic_search` when the request describes a need, a gift, a use case or a feeling, with no stated constraint and no named brand.
 - `search_reviews` when the user asks what customers say; `view_order_history` and `view_cart` for their own orders and cart.
 - Requests that could reasonably go either way were left out of the newer items. `golden_020` ("is there a plushie?") is a known borderline one.
