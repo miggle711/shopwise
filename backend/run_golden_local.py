@@ -214,15 +214,17 @@ def build_parser():
 def main():
     args = build_parser().parse_args()
 
-    # app.config needs these when tools are imported; this script never calls Gemini or signs a token.
-    os.environ.setdefault("GOOGLE_API_KEY", "unused-by-the-local-runner")
-    os.environ.setdefault("JWT_SECRET_KEY", "unused-by-the-local-runner")
-
+    # Look the key up before the placeholders below: when it is GOOGLE_API_KEY, the placeholder
+    # would be found first and sent as the bearer token (Google answers an invalid key with a 400).
     api_key = None
     if args.api_key_env:
         api_key = resolve_api_key(args.api_key_env, args.env_file)
         if not api_key:
             sys.exit(f"{args.api_key_env} is not set in the environment or in {args.env_file}")
+
+    # app.config needs these when tools are imported; with no --api-key-env this script never calls Gemini.
+    os.environ.setdefault("GOOGLE_API_KEY", "unused-by-the-local-runner")
+    os.environ.setdefault("JWT_SECRET_KEY", "unused-by-the-local-runner")
 
     items = load_dataset(args.dataset)
     if args.split:
