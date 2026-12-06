@@ -361,3 +361,14 @@ def test_the_run_stops_and_writes_nothing_when_the_quota_runs_out(tmp_path, monk
     assert "stopped before g2 (0 of 2 scored)" in str(stopped.value)
     assert "tokens per day exhausted" in str(stopped.value)
     assert not output.exists()
+
+
+def test_the_system_prompt_does_not_quote_a_golden_input():
+    """A prompt that quotes dataset items scores well for the wrong reason, and the held-out
+    split stops meaning anything. Examples in the prompt must differ from every item."""
+    from golden_scoring import load_dataset
+
+    prompt = runner.load_system_prompt().lower()
+    quoted = [i["id"] for i in load_dataset(runner.DATASET_PATH) if i["input"].strip().lower() in prompt]
+
+    assert quoted == []
