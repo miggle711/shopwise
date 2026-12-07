@@ -6,14 +6,20 @@ for why a real TestClient-based integration suite was deliberately not
 attempted (a known aiosqlite/TestClient event-loop bug).
 """
 
+from contextlib import asynccontextmanager
+
+import pytest
 import pytest_asyncio
+from fastapi import HTTPException, Request
 from sqlalchemy import event, select
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from auth import create_access_token
 from db import Base
-from models_db import Address, Cart, User
+from models_db import Address, Cart, CartItem, Product, User
 from session_identity import get_or_create_shadow_user, resolve_user
+from app.models import UpdateCartItemRequest
+from app.routes import cart as cart_routes
 from app.routes.cart import _get_or_create_cart
 
 
@@ -108,3 +114,101 @@ async def test_same_session_id_resolves_to_different_carts_authenticated_vs_gues
     guest_cart = await _get_or_create_cart(session, guest_user.id)
     await session.commit()
     assert guest_cart.id != real_cart.id
+
+
+# --- cart item routes check ownership ---------------------------------------
+# PATCH/DELETE /cart/item/{id} used to take only an item id, so anyone could
+# change or remove anyone's cart line. Called directly (no TestClient: see the
+# note at the top of this file), with get_session patched to the fixture session.
+
+def _request(token: str | None = None) -> Request:
+    headers = [(b"authorization", f"Bearer {token}".encode())] if token else []
+    return Request({"type": "http", "headers": headers})
+
+
+@pytest.fixture
+def use_session(session, mocker):
+    @asynccontextmanager
+    async def _fake_get_session():
+        yield session
+
+    mocker.patch("app.routes.cart.get_session", _fake_get_session)
+    return session
+
+
+async def _line_for(session, session_id, quantity=2):
+    """A cart line owned by the guest for this session_id."""
+    if await session.get(Product, "p1") is None:
+        session.add(Product(id="p1", name="Widget", category="Toys & Games", price=10.0))
+    user = await get_or_create_shadow_user(session, session_id)
+    cart = await _get_or_create_cart(session, user.id)
+    item = CartItem(cart_id=cart.id, product_id="p1", quantity=quantity)
+    session.add(item)
+    await session.commit()
+    return item.id
+
+
+async def test_owner_can_change_and_remove_their_own_line(use_session):
+    item_id = await _line_for(use_session, "owner")
+
+    await cart_routes.update_cart_item(_request(), item_id, UpdateCartItemRequest(session_id="owner", quantity=5))
+    assert (await use_session.get(CartItem, item_id)).quantity == 5
+
+    await cart_routes.remove_cart_item(_request(), item_id, session_id="owner")
+    assert await use_session.get(CartItem, item_id) is None
+
+
+async def test_another_guest_cannot_change_the_line(use_session):
+    item_id = await _line_for(use_session, "owner")
+
+    with pytest.raises(HTTPException) as err:
+        await cart_routes.update_cart_item(_request(), item_id, UpdateCartItemRequest(session_id="intruder", quantity=9))
+
+    assert err.value.status_code == 404
+    assert (await use_session.get(CartItem, item_id)).quantity == 2
+
+
+async def test_another_guest_cannot_remove_the_line(use_session):
+    item_id = await _line_for(use_session, "owner")
+
+    with pytest.raises(HTTPException) as err:
+        await cart_routes.remove_cart_item(_request(), item_id, session_id="intruder")
+
+    assert err.value.status_code == 404
+    assert await use_session.get(CartItem, item_id) is not None
+
+
+async def test_a_logged_in_user_cannot_touch_a_guests_line_even_with_the_guests_session_id(use_session):
+    item_id = await _line_for(use_session, "owner")
+    account = User(email="b@example.com", name="B", password_hash="x")
+    use_session.add(account)
+    await use_session.commit()
+    token = create_access_token(account.id)
+
+    with pytest.raises(HTTPException) as err:
+        await cart_routes.update_cart_item(_request(token), item_id, UpdateCartItemRequest(session_id="owner", quantity=9))
+
+    assert err.value.status_code == 404
+    assert (await use_session.get(CartItem, item_id)).quantity == 2
+
+
+async def test_a_logged_in_owner_can_change_their_line_whatever_session_id_they_send(use_session):
+    account = User(email="a@example.com", name="A", password_hash="x")
+    use_session.add(account)
+    use_session.add(Product(id="p1", name="Widget", category="Toys & Games", price=10.0))
+    await use_session.commit()
+    cart = await _get_or_create_cart(use_session, account.id)
+    item = CartItem(cart_id=cart.id, product_id="p1", quantity=1)
+    use_session.add(item)
+    await use_session.commit()
+
+    await cart_routes.update_cart_item(_request(create_access_token(account.id)), item.id, UpdateCartItemRequest(session_id="any", quantity=4))
+
+    assert (await use_session.get(CartItem, item.id)).quantity == 4
+
+
+async def test_unknown_item_is_a_404(use_session):
+    with pytest.raises(HTTPException) as err:
+        await cart_routes.remove_cart_item(_request(), 999, session_id="owner")
+
+    assert err.value.status_code == 404

@@ -47,6 +47,7 @@ class AddToCartRequest(BaseModel):
 
 
 class UpdateCartItemRequest(BaseModel):
+    session_id: str
     quantity: int
 
 

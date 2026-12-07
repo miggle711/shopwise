@@ -287,8 +287,8 @@ The stack must be running: Elasticsearch and Redis for search, Postgres for `get
 
 - `GET /cart/{session_id}` gets the current cart
 - `POST /cart/add` adds an item to the cart
-- `PATCH /cart/item/{item_id}` changes the quantity of an item in the cart
-- `DELETE /cart/item/{item_id}` removes an item from the cart
+- `PATCH /cart/item/{item_id}` changes the quantity of an item in the caller's cart (body: `session_id`, `quantity`; 404 if the item is not in that cart)
+- `DELETE /cart/item/{item_id}?session_id=...` removes an item from the caller's cart (404 if the item is not in that cart)
 - `POST /checkout` places an order from the current cart
 - `GET /orders/{session_id}` lists past orders
 
