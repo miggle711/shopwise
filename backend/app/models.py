@@ -1,6 +1,8 @@
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from langchain_core.chat_history import InMemoryChatMessageHistory
 from typing import Optional, TypedDict
+
+from cart_rules import MAX_ITEM_QUANTITY
 
 
 class ChatRequest(BaseModel):
@@ -43,12 +45,12 @@ class CartResponse(BaseModel):
 class AddToCartRequest(BaseModel):
     session_id: str
     product_id: str
-    quantity: int = 1
+    quantity: int = Field(default=1, ge=1, le=MAX_ITEM_QUANTITY)
 
 
 class UpdateCartItemRequest(BaseModel):
     session_id: str
-    quantity: int
+    quantity: int = Field(ge=0, le=MAX_ITEM_QUANTITY)  # 0 removes the line
 
 
 class CheckoutRequest(BaseModel):

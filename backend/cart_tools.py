@@ -6,6 +6,7 @@ from langchain_core.tools import InjectedToolArg, StructuredTool
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 
+from cart_rules import MAX_ITEM_QUANTITY
 from db import get_session
 from models_db import Cart, CartItem, Product
 from session_identity import get_acting_user, get_shadow_user
@@ -100,6 +101,8 @@ async def add_to_cart_impl(product_id: str, quantity: int = 1, *, session_id: An
     try:
         if quantity <= 0:
             return json.dumps({"error": "Quantity must be a positive number"})
+        if quantity > MAX_ITEM_QUANTITY:
+            return json.dumps({"error": f"A cart line holds at most {MAX_ITEM_QUANTITY} of one item"})
 
         async with get_session() as session:
             product = await session.get(Product, product_id)
@@ -114,6 +117,8 @@ async def add_to_cart_impl(product_id: str, quantity: int = 1, *, session_id: An
             )
             existing = result.scalar_one_or_none()
             if existing:
+                if existing.quantity + quantity > MAX_ITEM_QUANTITY:
+                    return json.dumps({"error": f"A cart line holds at most {MAX_ITEM_QUANTITY} of one item"})
                 existing.quantity += quantity
             else:
                 session.add(CartItem(cart_id=cart.id, product_id=product_id, quantity=quantity))
@@ -169,6 +174,8 @@ async def update_quantity_impl(product_id: str, quantity: int, *, session_id: An
     try:
         if quantity <= 0:
             return json.dumps({"error": "Quantity must be a positive number"})
+        if quantity > MAX_ITEM_QUANTITY:
+            return json.dumps({"error": f"A cart line holds at most {MAX_ITEM_QUANTITY} of one item"})
 
         async with get_session() as session:
             user = await get_acting_user(session, session_id=session_id, user_id=user_id)

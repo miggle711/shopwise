@@ -11,14 +11,16 @@ from contextlib import asynccontextmanager
 import pytest
 import pytest_asyncio
 from fastapi import HTTPException, Request
+from pydantic import ValidationError
 from sqlalchemy import event, select
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from auth import create_access_token
+from cart_rules import MAX_ITEM_QUANTITY
 from db import Base
 from models_db import Address, Cart, CartItem, Order, OrderItem, Payment, Product, User
 from session_identity import get_or_create_shadow_user, resolve_user
-from app.models import CheckoutRequest, UpdateCartItemRequest
+from app.models import AddToCartRequest, CheckoutRequest, UpdateCartItemRequest
 from app.routes import cart as cart_routes
 from app.routes.cart import _get_or_create_cart
 
@@ -281,3 +283,46 @@ async def test_a_failure_while_placing_the_order_rolls_everything_back(use_sessi
     assert (await use_session.execute(select(Order))).scalars().all() == []
     assert (await use_session.execute(select(OrderItem))).scalars().all() == []
     assert len((await use_session.execute(select(CartItem))).scalars().all()) == 1
+
+
+# --- quantity limits ---------------------------------------------------------
+# The cart routes took any integer: -5 made the cart total negative and a
+# billion-unit line made it $19.9 billion.
+
+@pytest.mark.parametrize("quantity", [-5, 0, MAX_ITEM_QUANTITY + 1, 10**9])
+def test_adding_an_out_of_range_quantity_is_rejected(quantity):
+    with pytest.raises(ValidationError):
+        AddToCartRequest(session_id="s", product_id="p1", quantity=quantity)
+
+
+@pytest.mark.parametrize("quantity", [1, 2, MAX_ITEM_QUANTITY])
+def test_adding_an_in_range_quantity_is_accepted(quantity):
+    assert AddToCartRequest(session_id="s", product_id="p1", quantity=quantity).quantity == quantity
+
+
+@pytest.mark.parametrize("quantity", [-1, MAX_ITEM_QUANTITY + 1, 10**9])
+def test_setting_an_out_of_range_quantity_is_rejected(quantity):
+    with pytest.raises(ValidationError):
+        UpdateCartItemRequest(session_id="s", quantity=quantity)
+
+
+def test_setting_the_quantity_to_zero_is_allowed_and_removes_the_line():
+    assert UpdateCartItemRequest(session_id="s", quantity=0).quantity == 0
+
+
+async def test_adding_past_the_limit_to_an_existing_line_is_a_400(use_session):
+    await _line_for(use_session, "buyer", quantity=MAX_ITEM_QUANTITY)
+
+    with pytest.raises(HTTPException) as err:
+        await cart_routes.add_to_cart(_request(), AddToCartRequest(session_id="buyer", product_id="p1", quantity=1))
+
+    assert err.value.status_code == 400
+    assert (await use_session.execute(select(CartItem))).scalar_one().quantity == MAX_ITEM_QUANTITY
+
+
+async def test_updating_a_line_to_zero_removes_it(use_session):
+    item_id = await _line_for(use_session, "buyer")
+
+    await cart_routes.update_cart_item(_request(), item_id, UpdateCartItemRequest(session_id="buyer", quantity=0))
+
+    assert await use_session.get(CartItem, item_id) is None
