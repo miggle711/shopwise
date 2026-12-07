@@ -216,7 +216,9 @@ async def semantic_search(query_text: str, query_embedding: List[float], limit: 
     logger.info("semantic_search called: query='%s', limit=%d", query_text, limit)
 
     cached = await get_cached_search(query_embedding)
-    if cached is not None:
+    # A cached list can be shorter than this call's limit (it holds whatever
+    # was ranked when it was stored), so only a list that covers the limit is a hit.
+    if cached is not None and len(cached) >= limit:
         search_cache_hits.inc()
         return cached[:limit]
 
@@ -282,12 +284,14 @@ async def semantic_search(query_text: str, query_embedding: List[float], limit: 
         candidate["similarity"] = round(score, 3)
 
     candidates.sort(key=lambda x: x["similarity"], reverse=True)
+
+    for c in candidates:
+        del c["description"]
+
+    # Cache the whole ranked list, not just the first `limit`, so a later call
+    # with a larger limit is served from the cache without losing results.
+    await set_cached_search(query_text, query_embedding, candidates)
     results = candidates[:limit]
-
-    for r in results:
-        del r["description"]
-
-    await set_cached_search(query_text, query_embedding, results)
     logger.info("semantic_search returned %d results after reranking", len(results))
     return results
 
@@ -301,7 +305,8 @@ async def semantic_search_reviews(query_text: str, query_embedding: List[float],
     logger.info("semantic_search_reviews called: query='%s', limit=%d", query_text, limit)
 
     cached = await get_cached_review_search(query_embedding)
-    if cached is not None:
+    # Same rule as semantic_search: a cached list shorter than the limit is a miss.
+    if cached is not None and len(cached) >= limit:
         search_cache_hits.inc()
         return cached[:limit]
 
@@ -362,8 +367,9 @@ async def semantic_search_reviews(query_text: str, query_embedding: List[float],
         candidate["similarity"] = round(score, 3)
 
     candidates.sort(key=lambda x: x["similarity"], reverse=True)
-    results = candidates[:limit]
 
-    await set_cached_review_search(query_text, query_embedding, results)
+    # Cache the whole ranked list so a later call with a larger limit isn't cut short.
+    await set_cached_review_search(query_text, query_embedding, candidates)
+    results = candidates[:limit]
     logger.info("semantic_search_reviews returned %d results after reranking", len(results))
     return results

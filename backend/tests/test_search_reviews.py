@@ -105,3 +105,33 @@ async def test_reranker_predict_uses_sigmoid_activation(mocker, mock_es, mock_re
     await semantic_search_reviews("battery life", [0.1] * 768, limit=5)
 
     assert mock_reranker.predict.call_args.kwargs["activation_fct"] is torch.sigmoid
+
+
+async def test_cache_stores_the_whole_ranked_list_not_just_the_limit(mocker, mock_es, mock_reranker):
+    mocker.patch("cache.get_cached_review_search", return_value=None)
+    set_cached = mocker.patch("cache.set_cached_review_search")
+    mock_es.search.return_value = _es_response([
+        _hit(product_id=f"p{i}", title="t", text="x", rating=5.0, verified_purchase=True, helpful_vote=0)
+        for i in range(4)
+    ])
+    mock_reranker.predict.return_value = mocker.MagicMock(tolist=lambda: [0.1, 0.9, 0.5, 0.3])
+
+    results = await semantic_search_reviews("battery life", [0.1] * 768, limit=2)
+
+    assert [r["product_id"] for r in results] == ["p1", "p2"]
+    assert [r["product_id"] for r in set_cached.call_args.args[2]] == ["p1", "p2", "p3", "p0"]
+
+
+async def test_cached_list_shorter_than_the_limit_is_a_miss(mocker, mock_es, mock_reranker):
+    mocker.patch("cache.get_cached_review_search", return_value=[{"product_id": "p0"}])
+    mocker.patch("cache.set_cached_review_search")
+    mock_es.search.return_value = _es_response([
+        _hit(product_id=f"p{i}", title="t", text="x", rating=5.0, verified_purchase=True, helpful_vote=0)
+        for i in range(3)
+    ])
+    mock_reranker.predict.return_value = mocker.MagicMock(tolist=lambda: [0.3, 0.2, 0.1])
+
+    results = await semantic_search_reviews("battery life", [0.1] * 768, limit=3)
+
+    mock_es.search.assert_called_once()
+    assert len(results) == 3

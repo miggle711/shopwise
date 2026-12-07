@@ -102,3 +102,35 @@ async def test_reranker_receives_query_paired_with_name_and_description(mocker, 
 
     pairs = mock_reranker.predict.call_args.args[0]
     assert pairs == [("headphones", "Wireless Headphones. Noise cancelling")]
+
+
+def _product_hit(i):
+    return _hit(id=f"p{i}", name=f"Product {i}", description="d", price=10.0, rating=4.0, reviews=1, category="Electronics")
+
+
+async def test_cache_stores_the_whole_ranked_list_not_just_the_limit(mocker, mock_es, mock_reranker):
+    # Caching only the first `limit` results made a later call with a bigger
+    # limit get a cache hit with too few results.
+    mocker.patch("cache.get_cached_search", return_value=None)
+    set_cached = mocker.patch("cache.set_cached_search")
+    mock_es.search.return_value = _es_response([_product_hit(i) for i in range(6)])
+    mock_reranker.predict.return_value = mocker.MagicMock(tolist=lambda: [0.1, 0.9, 0.5, 0.3, 0.7, 0.2])
+
+    results = await semantic_search("cozy blanket", [0.1] * 768, limit=2)
+
+    assert [r["id"] for r in results] == ["p1", "p4"]
+    stored = set_cached.call_args.args[2]
+    assert [r["id"] for r in stored] == ["p1", "p4", "p2", "p3", "p5", "p0"]
+    assert all("description" not in r for r in stored)
+
+
+async def test_cached_list_shorter_than_the_limit_is_a_miss(mocker, mock_es, mock_reranker):
+    mocker.patch("cache.get_cached_search", return_value=[{"id": "p0"}, {"id": "p1"}, {"id": "p2"}])
+    mocker.patch("cache.set_cached_search")
+    mock_es.search.return_value = _es_response([_product_hit(i) for i in range(5)])
+    mock_reranker.predict.return_value = mocker.MagicMock(tolist=lambda: [0.5, 0.4, 0.3, 0.2, 0.1])
+
+    results = await semantic_search("cozy blanket", [0.1] * 768, limit=5)
+
+    mock_es.search.assert_called_once()
+    assert len(results) == 5
