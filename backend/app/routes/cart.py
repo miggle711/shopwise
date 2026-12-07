@@ -163,48 +163,54 @@ async def checkout(request: Request, body: CheckoutRequest) -> CheckoutResponse:
             if address_result.scalar_one_or_none() is None:
                 raise HTTPException(status_code=400, detail="Address not found for this session")
 
-            async with session.begin():
-                cart_result = await session.execute(select(Cart).where(Cart.user_id == user.id))
-                cart = cart_result.scalar_one_or_none()
-                if cart is None:
-                    raise HTTPException(status_code=400, detail="Cart is empty")
+            cart_result = await session.execute(select(Cart).where(Cart.user_id == user.id))
+            cart = cart_result.scalar_one_or_none()
+            if cart is None:
+                raise HTTPException(status_code=400, detail="Cart is empty")
 
-                items_result = await session.execute(
-                    select(CartItem, Product.price)
-                    .join(Product, CartItem.product_id == Product.id)
-                    .where(CartItem.cart_id == cart.id)
-                )
-                rows = items_result.all()
-                if not rows:
-                    raise HTTPException(status_code=400, detail="Cart is empty")
+            items_result = await session.execute(
+                select(CartItem, Product.price)
+                .join(Product, CartItem.product_id == Product.id)
+                .where(CartItem.cart_id == cart.id)
+            )
+            rows = items_result.all()
+            if not rows:
+                raise HTTPException(status_code=400, detail="Cart is empty")
 
-                order = Order(user_id=user.id, address_id=body.address_id, status="paid")
-                session.add(order)
-                await session.flush()
+            order = Order(user_id=user.id, address_id=body.address_id, status="paid")
+            session.add(order)
+            await session.flush()
 
-                total = 0.0
-                for cart_item, price in rows:
-                    session.add(OrderItem(
-                        order_id=order.id,
-                        product_id=cart_item.product_id,
-                        quantity=cart_item.quantity,
-                        unit_price=price,
-                    ))
-                    total += price * cart_item.quantity
-
-                session.add(Payment(
+            total = 0.0
+            for cart_item, price in rows:
+                session.add(OrderItem(
                     order_id=order.id,
-                    amount=round(total, 2),
-                    status="succeeded",
-                    provider_reference=f"mock_{uuid.uuid4().hex}",
+                    product_id=cart_item.product_id,
+                    quantity=cart_item.quantity,
+                    unit_price=price,
                 ))
+                total += price * cart_item.quantity
 
-                for cart_item, _ in rows:
-                    await session.delete(cart_item)
-                # session.begin() block commits on clean exit here, or rolls
-                # back the entire transaction if anything above raised —
-                # guarantees no order without a payment, no cleared cart
-                # without a completed order.
+            session.add(Payment(
+                order_id=order.id,
+                amount=round(total, 2),
+                status="succeeded",
+                provider_reference=f"mock_{uuid.uuid4().hex}",
+            ))
+
+            for cart_item, _ in rows:
+                await session.delete(cart_item)
+            # One commit for the order, its items, the payment and the cleared cart:
+            # if anything above raised, the session closes without committing and
+            # everything rolls back, so there is no order without a payment and no
+            # cleared cart without an order. (The session already has a transaction
+            # open from the queries above, so this must not start another with
+            # session.begin(), which raised "A transaction is already begun".)
+            await session.commit()
+            # session.begin() block commits on clean exit here, or rolls
+            # back the entire transaction if anything above raised —
+            # guarantees no order without a payment, no cleared cart
+            # without a completed order.
 
             order_id = order.id  # stays populated post-commit (expire_on_commit=False in db.py)
             reload_result = await session.execute(
