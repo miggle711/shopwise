@@ -51,6 +51,19 @@ def _embedding_to_bytes(embedding: List[float]) -> bytes:
     return struct.pack(f"{len(embedding)}f", *embedding)
 
 
+def _pool_covers(doc: Any, min_pool: int) -> bool:
+    """An entry holds the top results of a candidate pool of a given size. It can
+    serve a request that would rerank a pool up to that size; a larger request
+    could miss candidates, so it must search again. Entries written before the
+    pool size was stored have no `pool` field and count as too small."""
+    if min_pool <= 0:
+        return True
+    try:
+        return int(getattr(doc, "pool", 0)) >= min_pool
+    except (TypeError, ValueError):
+        return False
+
+
 async def init_cache_index() -> None:
     r = _get_redis_binary()
     try:
@@ -99,7 +112,7 @@ async def init_review_cache_index() -> None:
     logger.info("Redis cache vector index created.")
 
 
-async def get_cached_search(query_embedding: List[float]) -> Optional[List[Dict[str, Any]]]:
+async def get_cached_search(query_embedding: List[float], min_pool: int = 0) -> Optional[List[Dict[str, Any]]]:
     r = _get_redis_binary()
     query_bytes = _embedding_to_bytes(query_embedding)
     threshold = 1.0 - SEARCH_CACHE_SIMILARITY_THRESHOLD
@@ -107,7 +120,7 @@ async def get_cached_search(query_embedding: List[float]) -> Optional[List[Dict[
     q = (
         Query("*=>[KNN 1 @embedding $vec AS score]")
         .sort_by("score")
-        .return_fields("score", "results")
+        .return_fields("score", "results", "pool")
         .dialect(2)
     )
     results = await r.ft(CACHE_INDEX).search(q, query_params={"vec": query_bytes})
@@ -120,24 +133,29 @@ async def get_cached_search(query_embedding: List[float]) -> Optional[List[Dict[
     if distance > threshold:
         return None
 
+    if not _pool_covers(doc, min_pool):
+        logger.info("Search cache entry skipped: its candidate pool is smaller than the %d requested", min_pool)
+        return None
+
     logger.info("Search cache HIT (cosine distance=%.3f, key=%s)", distance, doc.id)
     return json.loads(doc.results)
 
 
-async def set_cached_search(query_text: str, query_embedding: List[float], results: List[Dict[str, Any]]) -> None:
+async def set_cached_search(query_text: str, query_embedding: List[float], results: List[Dict[str, Any]], pool: int = 0) -> None:
     r = _get_redis_binary()
     key = f"{CACHE_PREFIX}{abs(hash(query_text))}"
     pipe = r.pipeline()
     pipe.hset(key, mapping={
         "embedding": _embedding_to_bytes(query_embedding),
         "results": json.dumps(results),
+        "pool": pool,
     })
     pipe.expire(key, SEARCH_CACHE_TTL_SECONDS)
     await pipe.execute()
     logger.info("Search result cached under key=%s (TTL=%ds)", key, SEARCH_CACHE_TTL_SECONDS)
 
 
-async def get_cached_review_search(query_embedding: List[float]) -> Optional[List[Dict[str, Any]]]:
+async def get_cached_review_search(query_embedding: List[float], min_pool: int = 0) -> Optional[List[Dict[str, Any]]]:
     r = _get_redis_binary()
     query_bytes = _embedding_to_bytes(query_embedding)
     threshold = 1.0 - SEARCH_CACHE_SIMILARITY_THRESHOLD
@@ -145,7 +163,7 @@ async def get_cached_review_search(query_embedding: List[float]) -> Optional[Lis
     q = (
         Query("*=>[KNN 1 @embedding $vec AS score]")
         .sort_by("score")
-        .return_fields("score", "results")
+        .return_fields("score", "results", "pool")
         .dialect(2)
     )
     results = await r.ft(REVIEW_CACHE_INDEX).search(q, query_params={"vec": query_bytes})
@@ -158,17 +176,22 @@ async def get_cached_review_search(query_embedding: List[float]) -> Optional[Lis
     if distance > threshold:
         return None
 
+    if not _pool_covers(doc, min_pool):
+        logger.info("Review search cache entry skipped: its candidate pool is smaller than the %d requested", min_pool)
+        return None
+
     logger.info("Review search cache HIT (cosine distance=%.3f, key=%s)", distance, doc.id)
     return json.loads(doc.results)
 
 
-async def set_cached_review_search(query_text: str, query_embedding: List[float], results: List[Dict[str, Any]]) -> None:
+async def set_cached_review_search(query_text: str, query_embedding: List[float], results: List[Dict[str, Any]], pool: int = 0) -> None:
     r = _get_redis_binary()
     key = f"{REVIEW_CACHE_PREFIX}{abs(hash(query_text))}"
     pipe = r.pipeline()
     pipe.hset(key, mapping={
         "embedding": _embedding_to_bytes(query_embedding),
         "results": json.dumps(results),
+        "pool": pool,
     })
     pipe.expire(key, SEARCH_CACHE_TTL_SECONDS)
     await pipe.execute()
