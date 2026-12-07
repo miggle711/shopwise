@@ -18,9 +18,9 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from auth import create_access_token
 from cart_rules import MAX_ITEM_QUANTITY
 from db import Base
-from models_db import Address, Cart, CartItem, Product, User
+from models_db import Address, Cart, CartItem, Order, OrderItem, Payment, Product, User
 from session_identity import get_or_create_shadow_user, resolve_user
-from app.models import AddToCartRequest, UpdateCartItemRequest
+from app.models import AddToCartRequest, CheckoutRequest, UpdateCartItemRequest
 from app.routes import cart as cart_routes
 from app.routes.cart import _get_or_create_cart
 
@@ -132,7 +132,12 @@ def _request(token: str | None = None) -> Request:
 def use_session(session, mocker):
     @asynccontextmanager
     async def _fake_get_session():
-        yield session
+        # The real session context closes on exit, which rolls back anything
+        # that was not committed. Do the same here.
+        try:
+            yield session
+        finally:
+            await session.rollback()
 
     mocker.patch("app.routes.cart.get_session", _fake_get_session)
     return session
@@ -214,6 +219,70 @@ async def test_unknown_item_is_a_404(use_session):
         await cart_routes.remove_cart_item(_request(), 999, session_id="owner")
 
     assert err.value.status_code == 404
+
+
+# --- checkout ----------------------------------------------------------------
+# POST /checkout used to raise "A transaction is already begun on this Session" for
+# every valid order: it opened session.begin() after earlier queries had already
+# started a transaction. The mocked unit tests never reached that line.
+
+async def _guest_with_line_and_address(session, session_id="buyer", quantity=2):
+    await _line_for(session, session_id, quantity=quantity)
+    user = await get_or_create_shadow_user(session, session_id)
+    address = Address(user_id=user.id, street="1 Main St", city="Springfield", zip_code="00000", country="US")
+    session.add(address)
+    await session.commit()
+    return address.id
+
+
+async def test_checkout_places_the_order_charges_the_total_and_clears_the_cart(use_session):
+    address_id = await _guest_with_line_and_address(use_session, quantity=2)
+
+    response = await cart_routes.checkout(_request(), CheckoutRequest(session_id="buyer", address_id=address_id))
+
+    assert response.message == "Order placed successfully"
+    assert [(i.product_id, i.quantity, i.unit_price) for i in response.order.items] == [("p1", 2, 10.0)]
+    payment = (await use_session.execute(select(Payment))).scalar_one()
+    assert payment.amount == 20.0 and payment.status == "succeeded"
+    assert (await use_session.execute(select(CartItem))).scalars().all() == []
+
+
+async def test_checkout_with_an_empty_cart_is_a_400_and_places_no_order(use_session):
+    user = await get_or_create_shadow_user(use_session, "buyer")
+    address = Address(user_id=user.id, street="1 Main St", city="Springfield", zip_code="00000", country="US")
+    use_session.add(address)
+    await use_session.commit()
+
+    with pytest.raises(HTTPException) as err:
+        await cart_routes.checkout(_request(), CheckoutRequest(session_id="buyer", address_id=address.id))
+
+    assert err.value.status_code == 400
+    assert (await use_session.execute(select(Order))).scalars().all() == []
+
+
+async def test_checkout_rejects_an_address_that_belongs_to_someone_else(use_session):
+    owner_address = await _guest_with_line_and_address(use_session, "owner")
+    await _line_for(use_session, "thief")
+
+    with pytest.raises(HTTPException) as err:
+        await cart_routes.checkout(_request(), CheckoutRequest(session_id="thief", address_id=owner_address))
+
+    assert err.value.status_code == 400
+    assert (await use_session.execute(select(Order))).scalars().all() == []
+
+
+async def test_a_failure_while_placing_the_order_rolls_everything_back(use_session, mocker):
+    address_id = await _guest_with_line_and_address(use_session, quantity=2)
+    mocker.patch("app.routes.cart.Payment", side_effect=RuntimeError("payment provider down"))
+
+    with pytest.raises(HTTPException) as err:
+        await cart_routes.checkout(_request(), CheckoutRequest(session_id="buyer", address_id=address_id))
+
+    assert err.value.status_code == 500
+    # no order, no order items, and the cart is untouched
+    assert (await use_session.execute(select(Order))).scalars().all() == []
+    assert (await use_session.execute(select(OrderItem))).scalars().all() == []
+    assert len((await use_session.execute(select(CartItem))).scalars().all()) == 1
 
 
 # --- quantity limits ---------------------------------------------------------
