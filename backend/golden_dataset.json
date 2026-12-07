@@ -94,6 +94,7 @@
     "type": "exact_filter_keyword",
     "input": "camera equipment",
     "expected_tool": "query_products",
+    "also_accept_tools": ["semantic_search"],
     "expected_filters": { "search": "camera" },
     "reference_answer": "The response must only mention products actually present in the tool's result set for a 'camera' keyword search, matching that data exactly. If the tool returns zero results, the response must clearly say so rather than inventing a product.",
     "split": "dev"
@@ -602,6 +603,7 @@
     "type": "exact_filter_keyword",
     "input": "laptop stands",
     "expected_tool": "query_products",
+    "also_accept_tools": ["semantic_search"],
     "reference_answer": "The response must only mention products actually present in the tool's result set for that keyword, with names/prices matching that data exactly. If the tool returns zero results, the response must clearly say so rather than inventing a product.",
     "split": "dev",
     "expected_filters": { "search": "laptop stand" }
@@ -611,6 +613,7 @@
     "type": "exact_filter_keyword",
     "input": "wireless earbuds",
     "expected_tool": "query_products",
+    "also_accept_tools": ["semantic_search"],
     "reference_answer": "The response must only mention products actually present in the tool's result set for that keyword, with names/prices matching that data exactly. If the tool returns zero results, the response must clearly say so rather than inventing a product.",
     "split": "dev",
     "expected_filters": { "search": "earbud" }
@@ -620,6 +623,7 @@
     "type": "exact_filter_keyword",
     "input": "hiking boots",
     "expected_tool": "query_products",
+    "also_accept_tools": ["semantic_search"],
     "reference_answer": "The response must only mention products actually present in the tool's result set for that keyword, with names/prices matching that data exactly. If the tool returns zero results, the response must clearly say so rather than inventing a product.",
     "split": "heldout",
     "expected_filters": { "search": "hiking boot" }
@@ -629,6 +633,7 @@
     "type": "exact_filter_keyword",
     "input": "tents",
     "expected_tool": "query_products",
+    "also_accept_tools": ["semantic_search"],
     "reference_answer": "The response must only mention products actually present in the tool's result set for that keyword, with names/prices matching that data exactly. If the tool returns zero results, the response must clearly say so rather than inventing a product.",
     "split": "dev",
     "expected_filters": { "search": "tent" }

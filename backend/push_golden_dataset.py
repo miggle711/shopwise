@@ -30,6 +30,7 @@ for item in golden_items:
             "type": item["type"],
             "split": item.get("split"),
             "expected_tool": item.get("expected_tool"),
+            "also_accept_tools": item.get("also_accept_tools"),
             "expected_filters": item.get("expected_filters"),
             "anchor_products": item.get("anchor_products"),
         },
