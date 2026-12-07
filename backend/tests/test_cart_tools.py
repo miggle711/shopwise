@@ -14,6 +14,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from db import Base
 from models_db import Product
 import cart_tools
+from cart_rules import MAX_ITEM_QUANTITY
 
 
 @pytest_asyncio.fixture
@@ -277,3 +278,29 @@ async def test_cart_tools_share_one_cart_per_account_regardless_of_session_id(se
     # the guest carts for those session ids were never created or touched
     guest = json.loads(await cart_tools.view_cart_impl(session_id="session-a"))
     assert guest["items"] == []
+
+
+async def test_add_to_cart_impl_rejects_a_quantity_above_the_limit(session):
+    await _seed_product(session)
+
+    result = json.loads(await cart_tools.add_to_cart_impl(product_id="p1", quantity=MAX_ITEM_QUANTITY + 1, session_id="session-1"))
+
+    assert "at most" in result["error"]
+
+
+async def test_add_to_cart_impl_rejects_adding_past_the_limit_to_an_existing_line(session):
+    await _seed_product(session)
+    await cart_tools.add_to_cart_impl(product_id="p1", quantity=MAX_ITEM_QUANTITY, session_id="session-1")
+
+    result = json.loads(await cart_tools.add_to_cart_impl(product_id="p1", quantity=1, session_id="session-1"))
+
+    assert "at most" in result["error"]
+
+
+async def test_update_quantity_impl_rejects_a_quantity_above_the_limit(session):
+    await _seed_product(session)
+    await cart_tools.add_to_cart_impl(product_id="p1", quantity=1, session_id="session-1")
+
+    result = json.loads(await cart_tools.update_quantity_impl(product_id="p1", quantity=MAX_ITEM_QUANTITY + 1, session_id="session-1"))
+
+    assert "at most" in result["error"]

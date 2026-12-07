@@ -13,6 +13,7 @@ from sqlalchemy.orm import selectinload
 
 from db import get_session
 from models_db import Address, Cart, CartItem, Order, OrderItem, Payment, Product
+from cart_rules import MAX_ITEM_QUANTITY
 from session_identity import resolve_user
 from app.models import (
     AddToCartRequest,
@@ -92,6 +93,8 @@ async def add_to_cart(request: Request, body: AddToCartRequest) -> CartResponse:
             )
             existing = result.scalar_one_or_none()
             if existing:
+                if existing.quantity + body.quantity > MAX_ITEM_QUANTITY:
+                    raise HTTPException(status_code=400, detail=f"A cart line holds at most {MAX_ITEM_QUANTITY} of one item")
                 existing.quantity += body.quantity
             else:
                 session.add(CartItem(cart_id=cart.id, product_id=body.product_id, quantity=body.quantity))
