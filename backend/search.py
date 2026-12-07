@@ -227,23 +227,16 @@ async def semantic_search(query_text: str, query_embedding: List[float], limit: 
     es = get_es()
 
     t0 = time.perf_counter()
+    # kNN only: a BM25 clause added noise on descriptive queries and did not help on
+    # named products (see the retrieval comparison in the PR). query_products keeps
+    # the keyword search for brand and product names.
     response = await es.search(index=ES_INDEX, body={
         "size": candidates_size,
         "query": {
-            "bool": {
-                "should": [
-                    {"multi_match": {
-                        "query": query_text,
-                        "fields": ["name^2", "description"],
-                        "boost": 0.5,
-                    }},
-                    {"knn": {
-                        "field": "embedding",
-                        "query_vector": query_embedding,
-                        "num_candidates": 50,
-                        "boost": 4.0,
-                    }},
-                ]
+            "knn": {
+                "field": "embedding",
+                "query_vector": query_embedding,
+                "num_candidates": max(50, candidates_size),
             }
         }
     })
@@ -297,7 +290,7 @@ async def semantic_search(query_text: str, query_embedding: List[float], limit: 
 
 
 async def semantic_search_reviews(query_text: str, query_embedding: List[float], limit: int = 5) -> List[Dict[str, Any]]:
-    """Same hybrid BM25+kNN+rerank shape as semantic_search, targeting the
+    """Hybrid BM25+kNN+rerank search (semantic_search is kNN+rerank only), targeting the
     reviews index and its own (separate) Redis cache namespace — see
     cache.py's get/set_cached_review_search for why this doesn't share
     the product-search cache."""

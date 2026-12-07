@@ -24,7 +24,7 @@ async def test_cache_hit_skips_es_and_reranker_and_truncates_to_limit(mocker, mo
     set_cached.assert_not_called()
 
 
-async def test_cache_miss_runs_hybrid_query_with_expected_boosts(mocker, mock_es, mock_reranker):
+async def test_cache_miss_runs_a_knn_only_query(mocker, mock_es, mock_reranker):
     mocker.patch("cache.get_cached_search", return_value=None)
     mocker.patch("cache.set_cached_search")
     mock_es.search.return_value = _es_response([])
@@ -33,14 +33,26 @@ async def test_cache_miss_runs_hybrid_query_with_expected_boosts(mocker, mock_es
     await semantic_search("cozy blanket", [0.1] * 768, limit=5)
 
     body = mock_es.search.call_args.kwargs["body"]
-    should = body["query"]["bool"]["should"]
-    multi_match = next(c["multi_match"] for c in should if "multi_match" in c)
-    knn = next(c["knn"] for c in should if "knn" in c)
+    knn = body["query"]["knn"]
 
-    assert multi_match["boost"] == 0.5
-    assert knn["boost"] == 4.0
     assert knn["field"] == "embedding"
+    assert knn["query_vector"] == [0.1] * 768
+    assert knn["num_candidates"] == 50
     assert body["size"] == max(20, 5 * 4)
+    assert "bool" not in body["query"]  # no keyword (BM25) clause
+
+
+async def test_knn_num_candidates_grows_with_a_large_limit(mocker, mock_es, mock_reranker):
+    mocker.patch("cache.get_cached_search", return_value=None)
+    mocker.patch("cache.set_cached_search")
+    mock_es.search.return_value = _es_response([])
+    mock_reranker.predict.return_value = mocker.MagicMock(tolist=lambda: [])
+
+    await semantic_search("cozy blanket", [0.1] * 768, limit=20)
+
+    body = mock_es.search.call_args.kwargs["body"]
+    assert body["size"] == 80
+    assert body["query"]["knn"]["num_candidates"] == 80
 
 
 async def test_no_candidates_returns_empty_without_reranking(mocker, mock_es, mock_reranker):
