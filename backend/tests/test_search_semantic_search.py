@@ -124,13 +124,14 @@ async def test_cache_stores_the_whole_ranked_list_not_just_the_limit(mocker, moc
     assert all("description" not in r for r in stored)
 
 
-async def test_cached_list_shorter_than_the_limit_is_a_miss(mocker, mock_es, mock_reranker):
-    mocker.patch("cache.get_cached_search", return_value=[{"id": "p0"}, {"id": "p1"}, {"id": "p2"}])
-    mocker.patch("cache.set_cached_search")
-    mock_es.search.return_value = _es_response([_product_hit(i) for i in range(5)])
-    mock_reranker.predict.return_value = mocker.MagicMock(tolist=lambda: [0.5, 0.4, 0.3, 0.2, 0.1])
+async def test_cache_lookup_asks_for_the_candidate_pool_this_limit_needs(mocker, mock_es, mock_reranker):
+    get_cached = mocker.patch("cache.get_cached_search", return_value=None)
+    set_cached = mocker.patch("cache.set_cached_search")
+    mock_es.search.return_value = _es_response([_product_hit(i) for i in range(3)])
+    mock_reranker.predict.return_value = mocker.MagicMock(tolist=lambda: [0.5, 0.4, 0.3])
 
-    results = await semantic_search("cozy blanket", [0.1] * 768, limit=5)
+    await semantic_search("cozy blanket", [0.1] * 768, limit=8)
 
-    mock_es.search.assert_called_once()
-    assert len(results) == 5
+    # limit 8 reranks max(20, 8 * 4) = 32 candidates; the entry is stored with that pool size
+    assert get_cached.call_args.kwargs["min_pool"] == 32
+    assert set_cached.call_args.kwargs["pool"] == 32
