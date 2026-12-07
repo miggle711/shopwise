@@ -44,7 +44,7 @@ Input: {"query": "something cozy for winter", "limit": 5}
 Returns: The most semantically similar products, each with a similarity score
 ```
 
-Pipeline: checks a Redis semantic cache first (embedding KNN, cosine similarity) → on a miss, runs a hybrid Elasticsearch query (BM25 `multi_match` boosted 0.5 + kNN on `embedding` boosted 4.0) → reranks the candidates with a cross-encoder (`cross-encoder/ms-marco-MiniLM-L-6-v2`) → caches and returns the top results. See the "Search pipeline" diagram in the [root README](../README.md) for the full flow.
+Pipeline: checks a Redis semantic cache first (embedding KNN, cosine similarity) → on a miss, runs a kNN Elasticsearch query on `embedding` (no keyword clause: BM25 added noise on descriptive queries and did not help on named products, so `query_products` covers those) → reranks the candidates with a cross-encoder (`cross-encoder/ms-marco-MiniLM-L-6-v2`) → caches and returns the top results. See the "Search pipeline" diagram in the [root README](../README.md) for the full flow.
 
 ### `query_products(search=None, category=None, price_min=None, price_max=None, rating_min=None)`
 
@@ -67,7 +67,7 @@ Returns: [{"name": "Electronics", "icon": "📦"}, ...]
 
 ### `search_reviews(query, limit=5)`
 
-Natural-language search over review text — for questions about what customers say/think, not for finding products themselves (#51). Same hybrid BM25+kNN+rerank pipeline as `semantic_search`, but targets the `reviews` index (`title`/`text` fields instead of `name`/`description`) and its own separate Redis cache namespace (`idx:review_search_cache` — deliberately not shared with product search's cache, since a shared vector-only cache has no query-type discriminator and could return the wrong kind of cached result for a similar-looking query).
+Natural-language search over review text — for questions about what customers say/think, not for finding products themselves (#51). Hybrid BM25+kNN+rerank pipeline (unlike `semantic_search`, which is kNN+rerank only; the BM25 comparison was run on products, not reviews), targets the `reviews` index (`title`/`text` fields instead of `name`/`description`) and its own separate Redis cache namespace (`idx:review_search_cache` — deliberately not shared with product search's cache, since a shared vector-only cache has no query-type discriminator and could return the wrong kind of cached result for a similar-looking query).
 
 ```text
 Input: {"query": "battery life complaints", "limit": 5}

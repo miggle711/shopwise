@@ -24,7 +24,7 @@ For product search, Elasticsearch runs a search that combines keyword matching a
 - FastAPI, Pydantic (`pydantic-settings` for config)
 - LangGraph for intent routing and branch orchestration
 - LangChain tool-calling runtime with `langchain-google-genai` (Gemini 2.5 Flash)
-- Elasticsearch: product catalog, hybrid (BM25 + kNN) search
+- Elasticsearch: product catalog; keyword + filter search (`query_products`), kNN + rerank search (`semantic_search`), hybrid (BM25 + kNN) review search
 - `sentence-transformers`: `BAAI/bge-base-en-v1.5` embeddings, `cross-encoder/ms-marco-MiniLM-L-6-v2` reranker
 - Redis Stack: conversation history/summaries, rate-limit counters, semantic search cache (vector index)
 - Langfuse; tracing and user feedback scoring
@@ -82,7 +82,7 @@ LangGraph owns the whole conversation, including the product tool-calling loop. 
 flowchart TD
     Q[Query embedding] --> C{Redis semantic cache<br/>KNN cosine lookup}
     C -->|hit: distance within threshold| R1[Return cached results]
-    C -->|miss| ES[Elasticsearch hybrid query<br/>BM25 multi_match boost 0.5<br/>+ kNN on embedding boost 4.0]
+    C -->|miss| ES[Elasticsearch kNN query<br/>on the product embedding]
     ES --> CE[Cross-encoder reranks candidates<br/>query, name+description pairs]
     CE --> Cache[Cache top-N results in Redis<br/>keyed by query embedding]
     Cache --> R2[Return results]
@@ -254,7 +254,7 @@ The stack must be running: Elasticsearch and Redis for search, Postgres for `get
 - **backend/app/graph.py** — LangGraph state, intent classifier, branch routing, and Langfuse graph spans
 - **backend/app/agent.py** — product runtime (Gemini tool loop, tool bindings, Langfuse client)
 - **backend/app/routes/chat.py** — chat/stream/feedback/conversation endpoints
-- **backend/search.py** — Elasticsearch hybrid search, reranking, category listing
+- **backend/search.py** — Elasticsearch search (keyword, kNN, review hybrid), reranking, category listing
 - **backend/cache.py** — Redis semantic search cache (vector index)
 - **backend/conversations.py** — Redis-backed conversation history + summarisation
 - **backend/tools.py** — LangChain tool definitions the agent calls (wraps `search.py`)
