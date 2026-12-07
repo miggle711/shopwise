@@ -229,7 +229,8 @@ async def semantic_search(query_text: str, query_embedding: List[float], limit: 
     t0 = time.perf_counter()
     # kNN only: a BM25 clause added noise on descriptive queries and did not help on
     # named products (see the retrieval comparison in the PR). query_products keeps
-    # the keyword search for brand and product names.
+    # the keyword search for brand and product names. No `k`: the knn query clause
+    # in Elasticsearch 8.13 rejects it as an unknown field and uses `size` instead.
     response = await es.search(index=ES_INDEX, body={
         "size": candidates_size,
         "query": {
