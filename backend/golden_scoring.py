@@ -6,7 +6,9 @@ tested and reused without the agent stack installed.
 Two checks per item, both derived from the tool calls the agent actually made
 (``result["tool_calls"]`` from the graph: ``[{"tool", "args", "result"}, ...]``):
 
-* tool selection: was ``expected_tool`` called at least once?
+* tool selection: was ``expected_tool`` called at least once? An item may also
+  list ``also_accept_tools`` for requests where either tool gives the user a good
+  answer (a bare product type like "tents": keyword or semantic search both work).
 * filter accuracy: for ``query_products`` items, did the arguments match
   ``expected_filters``?
 """
@@ -70,18 +72,23 @@ def score_item(item: Dict[str, Any], tool_calls: List[Dict[str, Any]]) -> Dict[s
     """Score one golden item against the tool calls the agent made."""
     expected_tool: Optional[str] = item.get("expected_tool")
     expected_filters: Optional[Dict[str, Any]] = item.get("expected_filters")
+    also_accept: List[str] = item.get("also_accept_tools") or []
     called = [c.get("tool") for c in tool_calls]
 
     tool_correct: Optional[bool] = None
     if expected_tool:
-        tool_correct = expected_tool in called
+        tool_correct = expected_tool in called or any(t in called for t in also_accept)
 
     # Filters are only scored where the dataset defines them.
     filters_correct: Optional[bool] = None
     filter_problems: List[str] = []
     if expected_tool and expected_filters is not None:
         candidates = [c for c in tool_calls if c.get("tool") == expected_tool]
-        if not candidates:
+        if not candidates and tool_correct:
+            # Only an accepted alternative tool ran, and it takes no filters to
+            # check, so there is nothing to score (the item leaves the denominator).
+            pass
+        elif not candidates:
             filters_correct = False
             filter_problems = [f"{expected_tool} was never called"]
         else:

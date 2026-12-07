@@ -234,6 +234,8 @@ def test_golden_dataset_is_scorable():
         assert i["expected_tool"] in KNOWN_TOOLS, i["id"]
         if i["expected_tool"] == "query_products":
             assert i.get("expected_filters"), i["id"]
+        for alt in i.get("also_accept_tools", []):
+            assert alt in KNOWN_TOOLS and alt != i["expected_tool"], i["id"]
 
 
 def test_golden_dataset_has_unique_inputs_and_a_split_on_every_item():
@@ -280,3 +282,41 @@ def test_golden_dataset_price_lists_only_accept_the_stated_number_or_the_strict_
             expected_strict = round(stated + 0.01, 2) if key == "price_min" else round(stated - 0.01, 2)
             assert strict == expected_strict, (i["id"], want)
             assert "between" not in i["input"].lower(), i["id"]  # inclusive wording stays exact
+
+
+BARE_NOUN = {
+    "id": "b1", "type": "exact_filter_keyword", "input": "tents",
+    "expected_tool": "query_products", "also_accept_tools": ["semantic_search"],
+    "expected_filters": {"search": "tent"},
+}
+
+
+def test_an_accepted_alternative_tool_counts_as_a_correct_tool_choice():
+    result = score_item(BARE_NOUN, [{"tool": "semantic_search", "args": {"query": "tents"}}])
+
+    assert result["tool_correct"] is True
+    # semantic_search takes no filters, so there is nothing to score
+    assert result["filters_correct"] is None
+    assert result["filter_problems"] == []
+
+
+def test_the_expected_tool_is_still_scored_on_its_filters_when_an_alternative_is_accepted():
+    good = score_item(BARE_NOUN, [{"tool": "query_products", "args": {"search": "tent"}}])
+    extra = score_item(BARE_NOUN, [{"tool": "query_products", "args": {"search": "tent", "category": "Sports & Outdoors"}}])
+
+    assert good["tool_correct"] is True and good["filters_correct"] is True
+    assert extra["tool_correct"] is True and extra["filters_correct"] is False
+
+
+def test_a_tool_outside_the_accepted_set_still_fails():
+    result = score_item(BARE_NOUN, [{"tool": "search_reviews", "args": {"query": "tents"}}])
+
+    assert result["tool_correct"] is False
+    assert result["filters_correct"] is False
+
+
+def test_an_item_without_alternatives_still_requires_its_expected_tool():
+    item = {**BARE_NOUN}
+    del item["also_accept_tools"]
+
+    assert score_item(item, [{"tool": "semantic_search", "args": {}}])["tool_correct"] is False
