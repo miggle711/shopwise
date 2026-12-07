@@ -275,7 +275,6 @@ The stack must be running: Elasticsearch and Redis for search, Postgres for `get
 - `POST /chat/stream` same as above, but streams the reply back as it is generated
 - `GET /conversation/{id}` gets the message history for a conversation
 - `DELETE /conversation/{id}` deletes a conversation
-- `GET /conversations` lists all conversations
 - `POST /feedback` submits a thumbs up or down (with an optional comment) for a given trace id
 
 ### Account
@@ -296,9 +295,9 @@ The stack must be running: Elasticsearch and Redis for search, Postgres for `get
 
 Used to manage the catalog directly, separate from chat-based search.
 
-- `POST /products` adds a new product
-- `PATCH /products/{id}` updates a product
-- `DELETE /products/{id}` deletes a product
+- `POST /products` adds a new product (needs the `X-Admin-Key` header; see `ADMIN_API_KEY`)
+- `PATCH /products/{id}` updates a product (needs `X-Admin-Key`)
+- `DELETE /products/{id}` deletes a product (needs `X-Admin-Key`)
 
 ### Operations
 

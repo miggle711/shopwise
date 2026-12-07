@@ -7,11 +7,12 @@ logger = logging.getLogger(__name__)
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 
 from db import get_session
 from models_db import Product
 from search import build_product_embedding, es_upsert_document, es_delete_document
+from app.admin import require_admin
 from app.models import ProductCreateRequest, ProductUpdateRequest, ProductResponse
 
 router = APIRouter()
@@ -46,7 +47,7 @@ def _to_es_doc(product: Product, embedding: list[float]) -> dict:
     }
 
 
-@router.post("/products", status_code=201)
+@router.post("/products", status_code=201, dependencies=[Depends(require_admin)])
 async def create_product(body: ProductCreateRequest) -> ProductResponse:
     try:
         product = Product(
@@ -84,7 +85,7 @@ async def create_product(body: ProductCreateRequest) -> ProductResponse:
         raise HTTPException(status_code=500, detail=str(e))
 
 
-@router.patch("/products/{product_id}")
+@router.patch("/products/{product_id}", dependencies=[Depends(require_admin)])
 async def update_product(product_id: str, body: ProductUpdateRequest) -> ProductResponse:
     try:
         async with get_session() as session:
@@ -120,7 +121,7 @@ async def update_product(product_id: str, body: ProductUpdateRequest) -> Product
         raise HTTPException(status_code=500, detail=str(e))
 
 
-@router.delete("/products/{product_id}")
+@router.delete("/products/{product_id}", dependencies=[Depends(require_admin)])
 async def delete_product(product_id: str) -> dict[str, str]:
     try:
         async with get_session() as session:

@@ -26,6 +26,9 @@ class Settings(BaseSettings):
     jwt_secret_key: str
     jwt_algorithm: str = "HS256"
     jwt_expiry_minutes: int = 60 * 24 * 7  # 1 week
+    # Shared key for catalog writes (POST/PATCH/DELETE /products), sent as X-Admin-Key.
+    # Empty means those routes are off.
+    admin_api_key: str = ""
     chat_rate_limit: str = "20/minute"  # tightened via env var on the public demo deploy
 
     class Config:

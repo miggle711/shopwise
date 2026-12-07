@@ -58,6 +58,7 @@ services:
       - LANGFUSE_BASE_URL=${LANGFUSE_BASE_URL:-https://cloud.langfuse.com}
       - JWT_SECRET_KEY=${JWT_SECRET_KEY:?JWT_SECRET_KEY must be set — an empty signing secret would make JWTs forgeable}
       - CHAT_RATE_LIMIT=${CHAT_RATE_LIMIT:-20/minute}
+      - ADMIN_API_KEY=${ADMIN_API_KEY:-}
 
   frontend:
     build: ./frontend/chatbot-ui

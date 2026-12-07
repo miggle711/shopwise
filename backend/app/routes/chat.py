@@ -311,20 +311,6 @@ async def delete_conversation(request: Request, session_id: str):
     return {"message": "Conversation deleted"}
 
 
-@router.get("/conversations")
-async def list_conversations():
-    r = _get_redis()
-    keys = await r.keys("conversation:*")
-    conversations = []
-    for key in keys:
-        session_id = key.split(":", 1)[1]
-        messages = await load_messages(session_id)
-        conversations.append({
-            "session_id": session_id,
-            "message_count": len(messages) // 2,
-        })
-    return {"conversations": conversations}
-
 @router.post("/feedback")
 def submit_feedback(body: FeedbackRequest) -> FeedbackResponse:
     try:
