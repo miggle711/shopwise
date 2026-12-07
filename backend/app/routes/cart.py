@@ -38,6 +38,18 @@ async def _get_or_create_cart(session, user_id: int) -> Cart:
     return cart
 
 
+async def _get_owned_cart_item(session, item_id: int, user_id: int) -> CartItem | None:
+    """The cart line with this id, only if it sits in the acting user's own cart.
+    A line that exists but belongs to someone else comes back as None, so callers
+    answer 404 and don't confirm that the id exists."""
+    result = await session.execute(
+        select(CartItem)
+        .join(Cart, CartItem.cart_id == Cart.id)
+        .where(CartItem.id == item_id, Cart.user_id == user_id)
+    )
+    return result.scalar_one_or_none()
+
+
 async def _load_cart_response(session, user_id: int, session_id: str) -> CartResponse:
     cart = await _get_or_create_cart(session, user_id)
     result = await session.execute(
@@ -96,10 +108,11 @@ async def add_to_cart(request: Request, body: AddToCartRequest) -> CartResponse:
 
 
 @router.patch("/cart/item/{item_id}")
-async def update_cart_item(item_id: int, body: UpdateCartItemRequest) -> dict[str, str]:
+async def update_cart_item(request: Request, item_id: int, body: UpdateCartItemRequest) -> dict[str, str]:
     try:
         async with get_session() as session:
-            item = await session.get(CartItem, item_id)
+            user = await resolve_user(session, authorization_header=request.headers.get("authorization"), session_id=body.session_id)
+            item = await _get_owned_cart_item(session, item_id, user.id)
             if item is None:
                 raise HTTPException(status_code=404, detail="Cart item not found")
             if body.quantity <= 0:
@@ -116,10 +129,11 @@ async def update_cart_item(item_id: int, body: UpdateCartItemRequest) -> dict[st
 
 
 @router.delete("/cart/item/{item_id}")
-async def remove_cart_item(item_id: int) -> dict[str, str]:
+async def remove_cart_item(request: Request, item_id: int, session_id: str) -> dict[str, str]:
     try:
         async with get_session() as session:
-            item = await session.get(CartItem, item_id)
+            user = await resolve_user(session, authorization_header=request.headers.get("authorization"), session_id=session_id)
+            item = await _get_owned_cart_item(session, item_id, user.id)
             if item is None:
                 raise HTTPException(status_code=404, detail="Cart item not found")
             await session.delete(item)
