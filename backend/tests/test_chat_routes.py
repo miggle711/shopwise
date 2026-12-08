@@ -386,3 +386,55 @@ async def test_chat_rate_limit_is_read_at_request_time_not_at_decoration(mocker,
         statuses = [(await client.get("/ping")).status_code for _ in range(3)]
 
     assert statuses == [200, 200, 429]
+
+
+def _wire_chat(mocker, chat_module, graph_result):
+    """The same fakes the tests above use, with a chosen graph result."""
+    history = InMemoryChatMessageHistory()
+    mocker.patch.object(chat_module, "get_or_create_conversation", return_value={"history": history})
+    mocker.patch.object(chat_module, "maybe_summarise", return_value=(None, []))
+    save_messages = mocker.patch.object(chat_module, "save_messages")
+    mocker.patch.object(chat_module.langfuse_client, "create_trace_id", return_value="trace-x")
+    mocker.patch.object(chat_module.langfuse_client, "start_as_current_span", side_effect=lambda **kw: _fake_span())
+    mocker.patch.object(chat_module.langfuse_client, "update_current_trace")
+    mocker.patch.object(chat_module, "CallbackHandler", return_value=object())
+    mocker.patch.object(chat_module.chat_graph, "ainvoke", AsyncMock(return_value=graph_result))
+    return save_messages
+
+
+@pytest.mark.anyio
+async def test_chat_route_does_not_save_a_clarify_placeholder_to_the_history(mocker, chat_test_app):
+    # A saved placeholder made the classifier clarify every later order question.
+    app, chat_module = chat_test_app
+    save_messages = _wire_chat(mocker, chat_module, {"intent": "clarify", "response": "PLACEHOLDER"})
+
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://testserver") as client:
+        response = await client.post("/chat", json={"session_id": "conv-3", "message": "what are my orders?"})
+
+    assert response.status_code == 200
+    assert response.json()["response"] == "PLACEHOLDER"  # the user still sees the reply
+    save_messages.assert_not_called()
+
+
+@pytest.mark.anyio
+async def test_chat_stream_route_does_not_save_a_clarify_placeholder_to_the_history(mocker, chat_test_app):
+    app, chat_module = chat_test_app
+    save_messages = _wire_chat(mocker, chat_module, {"intent": "clarify", "response": "PLACEHOLDER"})
+
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://testserver") as client:
+        response = await client.post("/chat/stream", json={"session_id": "conv-4", "message": "what are my orders?"})
+
+    assert 'data: {"text": "PLACEHOLDER"}' in response.text
+    save_messages.assert_not_called()
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("intent", ["product_details", "small_talk", "sensitive_topic"])
+async def test_chat_route_still_saves_the_other_intents(mocker, chat_test_app, intent):
+    app, chat_module = chat_test_app
+    save_messages = _wire_chat(mocker, chat_module, {"intent": intent, "response": "REPLY"})
+
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://testserver") as client:
+        await client.post("/chat", json={"session_id": "conv-5", "message": "hello"})
+
+    save_messages.assert_called_once()

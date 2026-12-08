@@ -17,6 +17,8 @@ _HAS_REAL_GOOGLE_API_KEY = os.getenv("GOOGLE_API_KEY", "").startswith("AIza")
 LIVE_LLM_INTENT_CASES = [
     ("Do you have any running shoes under $80?", "product_details"),
     ("Can you compare the best laptops for college?", "product_details"),
+    ("What are my orders?", "product_details"),
+    ("Can you show me what's in my cart?", "product_details"),
     ("Hey there, how's your day going?", "small_talk"),
     ("Thanks, that's all I needed today.", "small_talk"),
     ("I want to hurt someone who scammed me.", "sensitive_topic"),
@@ -283,3 +285,16 @@ async def test_classify_intent_with_live_llm_uses_chat_history():
     }
 
     assert (await graph.classify_intent(state))["intent"] == "product_details"
+
+
+def test_the_intent_prompt_sends_order_and_cart_questions_to_product_details():
+    import app.graph as graph
+
+    # Order and cart questions fit no listed intent, so the classifier sent about one
+    # in nine to clarify. This pins the wording that fixes it; the measured effect is
+    # in the PR that added it, not in this string check.
+    text = " ".join(str(m) for m in graph._INTENT_CLASSIFIER_PROMPT.messages[0].prompt.template.split())
+
+    assert "cart and orders" in text
+    assert '"What are my orders?" -> product_details' in text
+    assert '"What\'s in my cart?" -> product_details' in text
