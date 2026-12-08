@@ -9,3 +9,7 @@ select = ["E4", "E7", "E9", "F"]
 # These modules put the backend directory on sys.path before importing the
 # top-level modules (db, search, auth, ...), so their imports can't be first.
 "app/**" = ["E402"]
+
+# One-off measurement scripts written to run inside the backend container or
+# against the running stack: they put /app on sys.path first and are terse.
+"experiments/**" = ["E401", "E402", "E701", "E702", "E731"]

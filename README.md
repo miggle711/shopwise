@@ -415,7 +415,7 @@ It scores the model's tool choices, not the whole graph. The tools are not run, 
 
 ## Experiment Results
 
-What was measured while building this agent, with the method and the limits of each result. All runs used Gemini 2.5 Flash (or the model named) on free-tier quotas, on 7 and 8 December 2026, and each is a single run. The samples are small, so differences of a few hundredths are noise; where a gap is big enough to act on, the text says so. Only section 1 can be re-run from the repo (`run_golden_experiment.py`, `run_golden_local.py`). Sections 2 to 5 came from one-off scripts that are not committed yet, so treat those numbers as reported results, not reproducible ones.
+What was measured while building this agent, with the method and the limits of each result. All runs used Gemini 2.5 Flash (or the model named) on free-tier quotas, on 7 and 8 December 2026, and each is a single run. The samples are small, so differences of a few hundredths are noise; where a gap is big enough to act on, the text says so. Section 1 is re-run with `run_golden_experiment.py` and `run_golden_local.py`; the scripts behind sections 2 to 6 are in [`backend/experiments/`](backend/experiments/README.md). They were run once each and the LLM calls are not deterministic, so a re-run will land near these numbers, not on them.
 
 ### 1. Tool selection and filters (golden dataset, 77 items)
 
