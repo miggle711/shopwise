@@ -412,3 +412,111 @@ It scores the model's tool choices, not the whole graph. The tools are not run, 
 1. the agent sometimes returns a completely empty response to a valid product query ("hi, is there toy car?"), rather than any text at all. This was caught by tone-judge scoring it 0, and is a genuine chatbot defect worth root-causing, not a test artifact (Elasticsearch/Redis were confirmed healthy at the time).
 
 2. semantic search relevance issue. A "hi, is there boots" query returned 17 results, but the top items shown were boot accessories (a bottle sleeve, laces, waders) rather than actual boots, scored 0.45, correctly flagged as "largely accessories or related items rather than the footwear 'boots' the customer likely intended." This is a genuine retrieval-quality gap in semantic_search, the tool is returning boot-adjacent products ranked above literal boots.
+
+## Experiment Results
+
+What was measured while building this agent, with the method and the limits of each result. All runs used Gemini 2.5 Flash (or the model named) on free-tier quotas, on 7 and 8 December 2026, and each is a single run. The samples are small, so differences of a few hundredths are noise; where a gap is big enough to act on, the text says so. Only section 1 can be re-run from the repo (`run_golden_experiment.py`, `run_golden_local.py`). Sections 2 to 5 came from one-off scripts that are not committed yet, so treat those numbers as reported results, not reproducible ones.
+
+### 1. Tool selection and filters (golden dataset, 77 items)
+
+**The real agent**, run on the seeded 2,000-product catalog with `run_golden_experiment.py` (before the search change in section 2 and the relabelling below):
+
+| | Result |
+|---|---|
+| Tool selection | 71/77 (92%). One item hit a rate limit and passed when run alone, so 72/77 |
+| Filter accuracy | 35/45 (78%) |
+
+Re-scoring the same stored run with the newer labels (a bare product type like "tents" also accepts `semantic_search`, which has no filters) gives 75/77 and 35/41. That is a relabel, not a new run, and the filter percentage rises only because four failing items leave the denominator.
+
+**One prompt line.** Adding a line telling the model to use `query_products` for a named brand, a named product or "search for X" (scored with `run_golden_local.py`, which sends the real prompt and tool schemas but does not run the tools):
+
+| Model and split | Tool selection, before to after | Filter accuracy, before to after |
+|---|---|---|
+| Gemini 2.5 Flash, all 77 items | 62/77 to 71/77 | 22/45 to 30/45 |
+| Qwen3-8B (4-bit, local), dev split (61) | 46/61 to 54/61 | 19/36 to 28/36 |
+| Qwen3-8B, held-out split (16) | 12/16 to 14/16 | 4/9 to 6/9 |
+
+The held-out split was scored only after the prompt was fixed, so that gain is not from fitting those items. The 16 held-out items are a small sample.
+
+**Merging the two search tools, or adding filters to `semantic_search`** (Qwen3-8B, tool choice on 39 items):
+
+| Tool choice | Two tools (current) | One merged tool | Filters added to `semantic_search` |
+|---|---|---|---|
+| Named-product items (17) | 10/17 | 15/17 | 9/17 |
+| Descriptive items (22) | 20/22 | 8/22 | 20/22 |
+
+The merged tool fixed named products and broke descriptive queries: on 13 of 22 it made no tool call at all. Adding filters made the model invent a category on 20 of 22 descriptive queries. The two-tool design stayed. This was tested on the small local model only; the Gemini version was not completed.
+
+### 2. Product search: BM25 against kNN
+
+Question: does adding BM25 keyword matching to the vector search help `semantic_search`? Each variant fetched its top 5; Gemini 2.5 Flash then graded every product from all variants for a query, pooled and shuffled so it could not tell which variant a product came from (2 = clearly a good answer, 1 = weak, 0 = not relevant). "Good" means grade 2. The judge is the same model family as the agent, which can favour similar answers.
+
+**19 need-style queries** ("a gift for my dad who loves grilling"):
+
+| Variant | Good in top 5 | Good or weak in top 5 | MRR | nDCG@5 | Queries with no good result |
+|---|---|---|---|---|---|
+| BM25 only | 0.21 | 0.32 | 0.57 | 0.41 | 5/19 |
+| kNN only | 0.27 | 0.57 | 0.70 | 0.60 | 4/19 |
+| Hybrid (BM25 + kNN), no rerank | 0.24 | 0.40 | 0.62 | 0.47 | 4/19 |
+| Hybrid + rerank (previous setup) | 0.36 | 0.54 | 0.67 | 0.67 | 3/19 |
+| **kNN + rerank (current)** | 0.37 | 0.63 | 0.74 | 0.75 | 2/19 |
+| Normalised hybrid, no rerank | 0.27 | 0.55 | 0.73 | 0.60 | 4/19 |
+| Normalised hybrid + rerank | 0.36 | 0.65 | 0.69 | 0.73 | 3/19 |
+
+**8 named-product queries the catalog can answer** (JBL, Logitech, Samsung, LEGO, camera, yoga mat, laptop stand, earbuds):
+
+| Variant | Good in top 5 | Good or weak in top 5 | MRR | nDCG@5 | Queries with no good result |
+|---|---|---|---|---|---|
+| BM25 only | 0.45 | 0.65 | 0.81 | 0.68 | 0/8 |
+| kNN only | 0.60 | 0.85 | 0.85 | 0.85 | 0/8 |
+| Hybrid (BM25 + kNN), no rerank | 0.55 | 0.83 | 0.88 | 0.80 | 0/8 |
+| Hybrid + rerank (previous setup) | 0.57 | 0.90 | 0.88 | 0.87 | 1/8 |
+| **kNN + rerank (current)** | 0.65 | 0.88 | 0.92 | 0.91 | 0/8 |
+| Normalised hybrid, no rerank | 0.60 | 0.85 | 0.91 | 0.87 | 0/8 |
+| Normalised hybrid + rerank | 0.65 | 0.90 | 0.92 | 0.91 | 0/8 |
+
+Six more named-product queries (Nike, Instant Pot, hiking boots, Bose, Kindle, tents) were left out: a text search finds no real match for them in the catalog (no product, or only accessories and unrelated items that mention the word), so they say nothing about retrieval.
+
+Result: the previous setup (BM25 boosted 0.5 plus kNN boosted 4.0) scored below kNN alone on need-style queries before reranking (nDCG 0.47 against 0.60), and BM25 alone was the weakest on both sets. `semantic_search` now uses kNN candidates plus the reranker (#124). The normalised hybrid tied it on the named set and was slightly lower on need-style queries, so the simpler one was kept. One cause, that BM25's unbounded scores swamp the kNN scores, is a guess; the raw scores were not inspected. The reviews search still uses BM25 plus kNN and was not tested.
+
+### 3. Search cache
+
+The Redis cache returns a stored result when a new query embedding is within a cosine similarity of 0.92 of a cached one.
+
+- **A bug, fixed in #123:** a result cached at `limit=3` was served for a later `limit=5` call, which got 3 results. Entries now record the size of the candidate pool they were built from, and only serve a request that pool covers.
+- **It almost never matches a rewording:** 0 of 4 paraphrases hit (similarity 0.84 to 0.90), and 0 of 6 pairs with different meanings hit either (0.73 to 0.90), so it behaves close to an exact-match cache. Lowering the threshold would not help cleanly: "kitchen knife for left handed" against "right handed" scores 0.90, higher than three of the four paraphrases.
+
+### 4. Routing order questions (intent classifier)
+
+20 phrasings of order questions ("what are my orders?", "has my order shipped?"), each run twice through the real classifier, counting how many went to the product node (correct) or to `clarify` (a placeholder reply):
+
+| Situation | Before (product / clarify) | After (product / clarify) |
+|---|---|---|
+| Fresh chat | 35 / 5 of 40 | 40 / 0 |
+| After a product conversation | 36 / 4 | 40 / 0 |
+| After a placeholder reply in the history | 0 / 40 | 40 / 0 |
+| Cart questions (12 phrasings) | 24 / 0 of 24 | 24 / 0 |
+| Product searches, control (8 phrasings) | 16 / 0 of 16 | 16 / 0 |
+
+Two causes, both fixed in #130: the classifier prompt had no intent for orders or the cart, and the placeholder reply was saved into the conversation history, after which the classifier clarified every later order question. Measured on the classifier directly with phrasings I wrote, not through the live endpoint.
+
+### 5. Long-term memory
+
+A logged-in user's preferences are saved as one note when a conversation is summarised, which happens at 20 messages.
+
+**Does it save the preference?** The real summariser, run on synthetic conversations where the customer states one preference (brand, budget, children's ages, running, latex allergy) among neutral shopping chat:
+
+| Conversation length | Note saved | Preference kept in the note |
+|---|---|---|
+| 24 messages | 5/5 | 5/5 |
+| 8 messages | 0/5 | none saved |
+
+So a preference stated in a short chat is never saved. The notes that were saved also list everything the customer browsed, with the preference near the end.
+
+**Does a later session use it?** Same question asked with and without a saved preference. Valid trials: the saved preference was used for brand (searched Anker), children's ages and running, and the control without it did not mention the brand or the children (the running control errored). The budget check passed with and without the preference, so it shows nothing, and the allergy trials errored on a Gemini quota limit and are not counted. Seven valid trials in total: a small sample.
+
+Conclusion so far: saving works once it triggers, and the gap is the trigger, not the storage. Extracting preferences earlier is next, followed by a re-run including the failed trials.
+
+### 6. End-to-end checks with two accounts
+
+34 checks against the running backend with two real accounts (33 passed, and the one failure was my own check, re-run manually and passed). They covered cart and order isolation, forged, expired and `alg=none` tokens, checkout, quantity limits, the admin key on product writes and the removed conversation listing. Before the fixes in #126 to #129 these checks found five bugs: anyone could edit or delete anyone's cart line, anyone could edit products, one route listed every session id, checkout failed for every order, and the cart accepted negative quantities.
