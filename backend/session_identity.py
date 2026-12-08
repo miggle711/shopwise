@@ -1,6 +1,7 @@
 import logging
 
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from auth import decode_access_token, extract_bearer_token
@@ -26,9 +27,16 @@ async def get_or_create_shadow_user(session: AsyncSession, session_id: str) -> U
     user = await get_shadow_user(session, session_id)
     if user is None:
         user = User(email=_shadow_email(session_id), name="Session User")
-        session.add(user)
-        await session.flush()  # populate user.id without committing
-        logger.info("Created shadow user %s for session %s", user.id, session_id)
+        try:
+            # A savepoint, so losing a race to another request for the same new
+            # session_id (the email is unique) undoes only this insert.
+            async with session.begin_nested():
+                session.add(user)
+            logger.info("Created shadow user %s for session %s", user.id, session_id)
+        except IntegrityError:
+            user = await get_shadow_user(session, session_id)
+            if user is None:
+                raise
     return user
 
 

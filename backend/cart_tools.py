@@ -6,6 +6,7 @@ from langchain_core.tools import InjectedToolArg, StructuredTool
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 
+from cart_access import get_or_create_cart as _get_or_create_cart
 from cart_rules import MAX_ITEM_QUANTITY
 from db import get_session
 from models_db import Cart, CartItem, Product
@@ -32,16 +33,6 @@ class GetProductInput(BaseModel):
     product_id: str = Field(description="The id of the product to look up")
 
 
-async def _get_or_create_cart(session, user_id: int) -> Cart:
-    result = await session.execute(select(Cart).where(Cart.user_id == user_id))
-    cart = result.scalar_one_or_none()
-    if cart is None:
-        cart = Cart(user_id=user_id)
-        session.add(cart)
-        await session.flush()
-    return cart
-
-
 async def merge_guest_cart(session, *, session_id: str, user_id: int) -> int:
     """Moves a guest session's cart items into a real account's cart, so
     logging in or signing up doesn't strand them under the guest's shadow
@@ -66,7 +57,7 @@ async def merge_guest_cart(session, *, session_id: str, user_id: int) -> int:
     if not guest_items:
         return 0
 
-    cart = await _get_or_create_cart(session, user_id)
+    cart = await _get_or_create_cart(session, user_id, lock=True)
     owned = {
         item.product_id: item
         for item in (await session.execute(select(CartItem).where(CartItem.cart_id == cart.id))).scalars()
@@ -110,7 +101,7 @@ async def add_to_cart_impl(product_id: str, quantity: int = 1, *, session_id: An
                 return json.dumps({"error": "Product not found"})
 
             user = await get_acting_user(session, session_id=session_id, user_id=user_id)
-            cart = await _get_or_create_cart(session, user.id)
+            cart = await _get_or_create_cart(session, user.id, lock=True)
 
             result = await session.execute(
                 select(CartItem).where(CartItem.cart_id == cart.id, CartItem.product_id == product_id)
@@ -149,7 +140,7 @@ async def remove_from_cart_impl(product_id: str, *, session_id: Annotated[str, I
     try:
         async with get_session() as session:
             user = await get_acting_user(session, session_id=session_id, user_id=user_id)
-            cart = await _get_or_create_cart(session, user.id)
+            cart = await _get_or_create_cart(session, user.id, lock=True)
 
             result = await session.execute(
                 select(CartItem).where(CartItem.cart_id == cart.id, CartItem.product_id == product_id)
@@ -179,7 +170,7 @@ async def update_quantity_impl(product_id: str, quantity: int, *, session_id: An
 
         async with get_session() as session:
             user = await get_acting_user(session, session_id=session_id, user_id=user_id)
-            cart = await _get_or_create_cart(session, user.id)
+            cart = await _get_or_create_cart(session, user.id, lock=True)
 
             result = await session.execute(
                 select(CartItem).where(CartItem.cart_id == cart.id, CartItem.product_id == product_id)
