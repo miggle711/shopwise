@@ -298,3 +298,79 @@ def test_the_intent_prompt_sends_order_and_cart_questions_to_product_details():
     assert "cart and orders" in text
     assert '"What are my orders?" -> product_details' in text
     assert '"What\'s in my cart?" -> product_details' in text
+
+
+# --- the small talk, sensitive and clarify routes give real replies ------------
+# They used to return placeholder strings ("response from graph - ... node placeholder").
+
+async def test_small_talk_replies_with_the_model_using_the_history(mocker):
+    import app.graph as graph
+
+    ai = AIMessage(content="You're welcome! Anything else I can find for you?")
+    fake = mocker.Mock(ainvoke=AsyncMock(return_value=ai))
+    mocker.patch.object(graph, "_product_llm", fake)
+    llm = fake.ainvoke
+    history = [HumanMessage(content="show me tents"), AIMessage(content="Here are some tent items.")]
+
+    result = await graph.small_talk_node({"input": "thanks!", "chat_history": history})
+
+    assert result == {"response": "You're welcome! Anything else I can find for you?"}
+    sent = llm.call_args.args[0]
+    assert sent[0].content == graph.SMALL_TALK_PROMPT
+    assert sent[1:-1] == history
+    assert sent[-1].content == "thanks!"
+
+
+async def test_small_talk_falls_back_to_a_fixed_reply_when_the_model_fails(mocker):
+    import app.graph as graph
+
+    mocker.patch.object(graph, "_product_llm", mocker.Mock(ainvoke=AsyncMock(side_effect=RuntimeError("quota"))))
+
+    result = await graph.small_talk_node({"input": "hi", "chat_history": []})
+
+    assert result == {"response": graph.SMALL_TALK_FALLBACK}
+
+
+async def test_small_talk_falls_back_when_the_model_returns_nothing(mocker):
+    import app.graph as graph
+
+    mocker.patch.object(graph, "_product_llm", mocker.Mock(ainvoke=AsyncMock(return_value=AIMessage(content="  "))))
+
+    assert (await graph.small_talk_node({"input": "hi", "chat_history": []}))["response"] == graph.SMALL_TALK_FALLBACK
+
+
+def test_sensitive_reply_is_fixed_and_points_to_real_help(mocker):
+    import app.graph as graph
+
+    fake = mocker.Mock(ainvoke=AsyncMock())
+    mocker.patch.object(graph, "_product_llm", fake)
+    llm = fake.ainvoke
+
+    result = graph.sensitive_node({"input": "I want to hurt someone", "chat_history": []})
+
+    assert result == {"response": graph.SENSITIVE_REPLY}
+    assert "emergency services" in graph.SENSITIVE_REPLY
+    assert "988" in graph.SENSITIVE_REPLY and "findahelpline.com" in graph.SENSITIVE_REPLY
+    llm.assert_not_called()  # never generated, so it cannot vary or go wrong
+
+
+async def test_clarify_asks_what_the_customer_needs():
+    import app.graph as graph
+
+    result = await graph.clarify_node({"input": "asdf", "chat_history": []})
+
+    assert result == {"response": graph.CLARIFY_REPLY}
+    assert "cart" in graph.CLARIFY_REPLY and "orders" in graph.CLARIFY_REPLY
+
+
+@pytest.mark.parametrize("intent", ["small_talk", "sensitive_topic", "clarify"])
+async def test_no_route_through_the_graph_returns_placeholder_text(mocker, intent):
+    import app.graph as graph
+
+    mocker.patch.object(graph, "_intent_classifier", mocker.Mock(ainvoke=AsyncMock(return_value=graph.IntentClassification(intent=intent))))
+    mocker.patch.object(graph, "_product_llm", mocker.Mock(ainvoke=AsyncMock(return_value=AIMessage(content="Hello there!"))))
+
+    result = await graph.chat_graph.ainvoke({"input": "hello", "chat_history": []})
+
+    assert result["intent"] == intent
+    assert result["response"] and "placeholder" not in result["response"].lower()

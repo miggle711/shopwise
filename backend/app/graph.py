@@ -5,7 +5,7 @@ import sys
 from typing import Any, Dict, Literal, TypedDict
 
 from langchain_google_genai import ChatGoogleGenerativeAI
-from langchain_core.messages import AIMessage, BaseMessage, SystemMessage, ToolMessage
+from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, SystemMessage, ToolMessage
 from langchain_core.prompts import ChatPromptTemplate, MessagesPlaceholder
 from langchain_core.runnables import RunnableConfig
 from langgraph.graph import END, START, StateGraph
@@ -184,7 +184,6 @@ def _init_product_messages(state: GraphState) -> list[BaseMessage]:
     messages.extend(state.get("chat_history", []))
     user_input = state.get("input", "")
     if user_input:
-        from langchain_core.messages import HumanMessage
         messages.append(HumanMessage(content=user_input))
     return messages
 
@@ -282,25 +281,56 @@ def product_finalize_node(state: GraphState) -> Dict[str, Any]:
     return {"response": "I apologize, but I'm having trouble generating a response at the moment."}
 
 
-def small_talk_node(state: GraphState) -> Dict[str, Any]:
+SMALL_TALK_PROMPT = (
+    "You are the friendly assistant of an online store that sells electronics, home and kitchen goods, "
+    "sports and outdoors gear, and toys and games. The customer is making casual conversation (a greeting, "
+    "thanks, a goodbye). Reply warmly in one or two short sentences, and where it fits, offer to help them "
+    "find a product, check their cart or look at their orders. Do not invent products, prices or policies."
+)
+SMALL_TALK_FALLBACK = "Happy to help! Let me know if you'd like to find a product, check your cart or look at an order."
+
+# Fixed on purpose, not generated: this is the reply to messages about harm, violence,
+# abuse or wrongdoing, so its wording should be reviewed by a person and not vary by run.
+SENSITIVE_REPLY = (
+    "I can't help with that here. If you or someone else is in danger, please contact your local "
+    "emergency services right away. If you're struggling or thinking about harming yourself, you don't "
+    "have to face it alone: in the US you can call or text 988, and findahelpline.com lists free, "
+    "confidential support lines in many other countries. I'm glad to help with anything about our products "
+    "whenever you're ready."
+)
+
+CLARIFY_REPLY = (
+    "I'm not sure I understood that. Could you tell me a bit more? I can help you find products, "
+    "check or change your cart, or look up your past orders."
+)
+
+
+async def small_talk_node(state: GraphState, config: RunnableConfig | None = None) -> Dict[str, Any]:
     with _start_graph_span("graph.small_talk_node", state) as span:
-        response = "response from graph - small talk node placeholder"
+        messages: list[BaseMessage] = [SystemMessage(content=SMALL_TALK_PROMPT)]
+        messages.extend(state.get("chat_history", []))
+        messages.append(HumanMessage(content=state.get("input", "")))
+        try:
+            ai_message = await _product_llm.ainvoke(messages, config=config)
+            response = _message_text(ai_message).strip() or SMALL_TALK_FALLBACK
+        except Exception as exc:
+            # A casual message must not fail the request: fall back to a fixed reply.
+            logger.exception("Small talk reply failed: %s", exc)
+            response = SMALL_TALK_FALLBACK
         span.update(output={"response": response})
         return {"response": response}
 
 
 def sensitive_node(state: GraphState) -> Dict[str, Any]:
     with _start_graph_span("graph.sensitive_node", state) as span:
-        response = "response from graph - sensitive topic node placeholder"
-        span.update(output={"response": response})
-        return {"response": response}
+        span.update(output={"response": SENSITIVE_REPLY})
+        return {"response": SENSITIVE_REPLY}
 
 
 async def clarify_node(state: GraphState) -> Dict[str, Any]:
     with _start_graph_span("graph.clarify_node", state) as span:
-        response = "response from graph - clarify node placeholder"
-        span.update(output={"response": response})
-        return {"response": response}
+        span.update(output={"response": CLARIFY_REPLY})
+        return {"response": CLARIFY_REPLY}
 
 
 def route_from_intent(state: GraphState) -> str:
