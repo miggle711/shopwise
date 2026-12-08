@@ -10,6 +10,22 @@ jobs:
   test:
     runs-on: ubuntu-latest
 
+    # A real Postgres for tests/test_postgres_integration.py (migrations, and
+    # requests that run at the same time). Throwaway: the tests reset its schema.
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: shopwise_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d shopwise_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
     steps:
       - uses: actions/checkout@v4
 
@@ -26,6 +42,7 @@ jobs:
         env:
           GOOGLE_API_KEY: dummy-key-for-tests
           JWT_SECRET_KEY: dummy-jwt-secret-for-tests
+          TEST_DATABASE_URL: postgresql+asyncpg://postgres:postgres@localhost:5432/shopwise_test
         run: pytest -v -m "not llm" --cov --cov-report=term
 
       # Coverage on the run page, so the number is visible without a coverage service.

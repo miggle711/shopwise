@@ -13,6 +13,7 @@ from sqlalchemy.orm import selectinload
 
 from db import get_session
 from models_db import Address, Cart, CartItem, Order, OrderItem, Payment, Product
+from cart_access import get_or_create_cart as _get_or_create_cart
 from cart_rules import MAX_ITEM_QUANTITY
 from session_identity import resolve_user
 from app.models import (
@@ -27,16 +28,6 @@ from app.models import (
 )
 
 router = APIRouter()
-
-
-async def _get_or_create_cart(session, user_id: int) -> Cart:
-    result = await session.execute(select(Cart).where(Cart.user_id == user_id))
-    cart = result.scalar_one_or_none()
-    if cart is None:
-        cart = Cart(user_id=user_id)
-        session.add(cart)
-        await session.flush()  # populate cart.id without committing yet
-    return cart
 
 
 async def _get_owned_cart_item(session, item_id: int, user_id: int) -> CartItem | None:
@@ -86,7 +77,7 @@ async def add_to_cart(request: Request, body: AddToCartRequest) -> CartResponse:
                 raise HTTPException(status_code=404, detail="Product not found")
 
             user = await resolve_user(session, authorization_header=request.headers.get("authorization"), session_id=body.session_id)
-            cart = await _get_or_create_cart(session, user.id)
+            cart = await _get_or_create_cart(session, user.id, lock=True)
 
             result = await session.execute(
                 select(CartItem).where(CartItem.cart_id == cart.id, CartItem.product_id == body.product_id)
@@ -166,7 +157,8 @@ async def checkout(request: Request, body: CheckoutRequest) -> CheckoutResponse:
             if address_result.scalar_one_or_none() is None:
                 raise HTTPException(status_code=400, detail="Address not found for this session")
 
-            cart_result = await session.execute(select(Cart).where(Cart.user_id == user.id))
+            # Locked: a second checkout for the same cart waits here, then finds it empty.
+            cart_result = await session.execute(select(Cart).where(Cart.user_id == user.id).with_for_update())
             cart = cart_result.scalar_one_or_none()
             if cart is None:
                 raise HTTPException(status_code=400, detail="Cart is empty")
