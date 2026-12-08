@@ -157,9 +157,13 @@ async def chat(request: Request, body: ChatRequest) -> ChatResponse:
             # genuine successful reply (#77).
             raise HTTPException(status_code=502, detail="Failed to process message, please try again.")
 
-        history.add_user_message(body.message)
-        history.add_ai_message(response_text)
-        await save_messages(conversation_key, history.messages)
+        # A clarify reply is node placeholder text, not an answer. Saving it taught the
+        # intent classifier that this conversation clarifies: once one order question
+        # got it, every later order question did too (40 of 40 in a test).
+        if result.get("intent") != "clarify":
+            history.add_user_message(body.message)
+            history.add_ai_message(response_text)
+            await save_messages(conversation_key, history.messages)
 
         return ChatResponse(
             session_id=body.session_id,
@@ -255,7 +259,8 @@ async def chat_stream(request: Request, body: ChatRequest) -> StreamingResponse:
                     yield f"data: {json.dumps({'error': 'Failed to process message, please try again.'})}\n\n"
                     return
 
-                full_response = response_text
+                # Same rule as /chat: a clarify placeholder is not saved to the history.
+                full_response = response_text if result.get("intent") != "clarify" else ""
                 yield f"data: {json.dumps({'text': response_text})}\n\n"
                 await asyncio.sleep(0)
         except Exception as e:
