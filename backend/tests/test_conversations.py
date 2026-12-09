@@ -2,7 +2,18 @@ import pytest_asyncio
 from langchain_core.messages import AIMessage, HumanMessage
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
-from conversations import load_preferences, maybe_summarise, save_preferences
+import asyncio
+from contextlib import asynccontextmanager
+
+import conversations
+from conversations import (
+    MAX_PREFERENCES_CHARS,
+    load_preferences,
+    maybe_summarise,
+    save_preferences,
+    schedule_preference_update,
+    update_preferences_from_message,
+)
 from db import Base
 from models_db import User
 
@@ -237,3 +248,93 @@ async def test_maybe_summarise_prompt_includes_existing_preferences(mocker, mock
     structured_runnable = llm.with_structured_output.return_value
     prompt = structured_runnable.ainvoke.call_args.args[0]
     assert "Known preferences so far: prefers budget electronics" in prompt
+
+
+# --- Preference extraction on every message ---
+
+
+def _extractor_llm(mocker, *, changed, preferences):
+    llm = mocker.MagicMock()
+    structured = mocker.MagicMock()
+    structured.ainvoke = mocker.AsyncMock(return_value=mocker.MagicMock(changed=changed, preferences=preferences))
+    llm.with_structured_output = mocker.MagicMock(return_value=structured)
+    return llm, structured
+
+
+@pytest_asyncio.fixture
+async def user_id(pg_session, mocker):
+    user = User(email="p@example.com", name="P")
+    pg_session.add(user)
+    await pg_session.commit()
+
+    @asynccontextmanager
+    async def _session():
+        yield pg_session
+
+    mocker.patch("conversations.get_session", _session)
+    return user.id
+
+
+async def test_a_stated_preference_is_saved(mocker, pg_session, user_id):
+    llm, _ = _extractor_llm(mocker, changed=True, preferences="Only buys Anker products.")
+
+    assert await update_preferences_from_message(user_id, "I only ever buy Anker products", llm) is True
+    assert await load_preferences(pg_session, user_id) == "Only buys Anker products."
+
+
+async def test_known_preferences_are_given_to_the_model_so_they_get_merged(mocker, pg_session, user_id):
+    await save_preferences(pg_session, user_id, "Has two kids.")
+    llm, structured = _extractor_llm(mocker, changed=True, preferences="Has two kids. Allergic to latex.")
+
+    await update_preferences_from_message(user_id, "I'm allergic to latex by the way", llm)
+
+    assert "Has two kids." in structured.ainvoke.call_args.args[0]
+    assert await load_preferences(pg_session, user_id) == "Has two kids. Allergic to latex."
+
+
+async def test_nothing_is_saved_when_the_message_states_no_preference(mocker, pg_session, user_id):
+    llm, _ = _extractor_llm(mocker, changed=False, preferences="")
+
+    assert await update_preferences_from_message(user_id, "show me waterproof jackets", llm) is False
+    assert await load_preferences(pg_session, user_id) is None
+
+
+async def test_very_short_messages_do_not_call_the_model(mocker, user_id):
+    llm, structured = _extractor_llm(mocker, changed=True, preferences="x")
+
+    assert await update_preferences_from_message(user_id, "thanks", llm) is False
+    structured.ainvoke.assert_not_called()
+
+
+async def test_a_model_failure_is_swallowed_and_keeps_existing_notes(mocker, pg_session, user_id):
+    await save_preferences(pg_session, user_id, "Has two kids.")
+    llm, structured = _extractor_llm(mocker, changed=True, preferences="x")
+    structured.ainvoke.side_effect = RuntimeError("429 quota")
+
+    assert await update_preferences_from_message(user_id, "I only buy Anker products", llm) is False
+    assert await load_preferences(pg_session, user_id) == "Has two kids."
+
+
+async def test_saved_notes_are_capped_in_length(mocker, pg_session, user_id):
+    llm, _ = _extractor_llm(mocker, changed=True, preferences="x" * 5000)
+
+    await update_preferences_from_message(user_id, "I only buy Anker products", llm)
+
+    assert len(await load_preferences(pg_session, user_id)) == MAX_PREFERENCES_CHARS
+
+
+async def test_guests_are_never_scheduled(mocker):
+    create_task = mocker.patch("conversations.asyncio.create_task")
+
+    schedule_preference_update(None, "I only buy Anker products", mocker.MagicMock())
+
+    create_task.assert_not_called()
+
+
+async def test_a_scheduled_update_runs_in_the_background(mocker, pg_session, user_id):
+    llm, _ = _extractor_llm(mocker, changed=True, preferences="Only buys Anker products.")
+
+    schedule_preference_update(user_id, "I only ever buy Anker products", llm)
+    await asyncio.gather(*conversations._background_tasks)
+
+    assert await load_preferences(pg_session, user_id) == "Only buys Anker products."

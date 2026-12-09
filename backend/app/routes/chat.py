@@ -16,7 +16,7 @@ import os
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
 from auth import decode_access_token, extract_bearer_token
-from conversations import save_messages, load_messages, load_preferences, maybe_summarise
+from conversations import save_messages, load_messages, load_preferences, maybe_summarise, schedule_preference_update
 from cache import _get_redis
 from db import get_session
 from app.models import ChatRequest, ChatResponse, ConversationData, FeedbackRequest, FeedbackResponse
@@ -164,6 +164,7 @@ async def chat(request: Request, body: ChatRequest) -> ChatResponse:
             history.add_user_message(body.message)
             history.add_ai_message(response_text)
             await save_messages(conversation_key, history.messages)
+            schedule_preference_update(user_id, body.message, _llm)
 
         return ChatResponse(
             session_id=body.session_id,
@@ -271,6 +272,7 @@ async def chat_stream(request: Request, body: ChatRequest) -> StreamingResponse:
                 history.add_user_message(body.message)
                 history.add_ai_message(full_response)
                 await save_messages(conversation_key, history.messages)
+                schedule_preference_update(user_id, body.message, _llm)
 
         yield "data: [DONE]\n\n"
 

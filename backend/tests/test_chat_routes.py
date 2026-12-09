@@ -282,6 +282,7 @@ async def test_chat_route_passes_jwt_user_id_to_graph_not_the_body_session_id(mo
     )
     mocker.patch.object(chat_module, "get_session", return_value=MagicMock())
     mocker.patch.object(chat_module, "load_preferences", return_value=None)
+    mocker.patch.object(chat_module, "schedule_preference_update")
     mocker.patch.object(chat_module, "maybe_summarise", return_value=(None, []))
     mocker.patch.object(chat_module, "save_messages")
     mocker.patch.object(chat_module.langfuse_client, "create_trace_id", return_value="trace-auth")
@@ -319,6 +320,7 @@ async def test_chat_stream_route_passes_jwt_user_id_to_graph_not_the_body_sessio
     )
     mocker.patch.object(chat_module, "get_session", return_value=MagicMock())
     mocker.patch.object(chat_module, "load_preferences", return_value=None)
+    mocker.patch.object(chat_module, "schedule_preference_update")
     mocker.patch.object(chat_module, "maybe_summarise", return_value=(None, []))
     mocker.patch.object(chat_module, "save_messages")
     mocker.patch.object(chat_module.langfuse_client, "create_trace_id", return_value="trace-stream-auth")
@@ -438,3 +440,63 @@ async def test_chat_route_still_saves_the_other_intents(mocker, chat_test_app, i
         await client.post("/chat", json={"session_id": "conv-5", "message": "hello"})
 
     save_messages.assert_called_once()
+
+
+@pytest.mark.anyio
+async def test_chat_route_extracts_preferences_for_a_logged_in_user_after_a_real_reply(mocker, chat_test_app):
+    from auth import create_access_token
+
+    app, chat_module = chat_test_app
+    schedule = mocker.patch.object(chat_module, "schedule_preference_update")
+    mocker.patch.object(chat_module, "get_session", return_value=MagicMock())
+    mocker.patch.object(chat_module, "load_preferences", return_value=None)
+    _wire_chat(mocker, chat_module, {"intent": "product_details", "response": "Here you go"})
+
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://testserver") as client:
+        await client.post(
+            "/chat",
+            json={"session_id": "s", "message": "I only buy Anker products"},
+            headers={"Authorization": f"Bearer {create_access_token(7)}"},
+        )
+
+    schedule.assert_called_once_with(7, "I only buy Anker products", chat_module._llm)
+
+
+@pytest.mark.anyio
+async def test_chat_route_does_not_extract_preferences_when_the_reply_was_a_clarify_placeholder(mocker, chat_test_app):
+    from auth import create_access_token
+
+    app, chat_module = chat_test_app
+    schedule = mocker.patch.object(chat_module, "schedule_preference_update")
+    mocker.patch.object(chat_module, "get_session", return_value=MagicMock())
+    mocker.patch.object(chat_module, "load_preferences", return_value=None)
+    _wire_chat(mocker, chat_module, {"intent": "clarify", "response": "PLACEHOLDER"})
+
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://testserver") as client:
+        await client.post(
+            "/chat",
+            json={"session_id": "s", "message": "I only buy Anker products"},
+            headers={"Authorization": f"Bearer {create_access_token(7)}"},
+        )
+
+    schedule.assert_not_called()
+
+
+@pytest.mark.anyio
+async def test_chat_stream_route_extracts_preferences_for_a_logged_in_user(mocker, chat_test_app):
+    from auth import create_access_token
+
+    app, chat_module = chat_test_app
+    schedule = mocker.patch.object(chat_module, "schedule_preference_update")
+    mocker.patch.object(chat_module, "get_session", return_value=MagicMock())
+    mocker.patch.object(chat_module, "load_preferences", return_value=None)
+    _wire_chat(mocker, chat_module, {"intent": "product_details", "response": "Here you go"})
+
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://testserver") as client:
+        await client.post(
+            "/chat/stream",
+            json={"session_id": "s", "message": "I only buy Anker products"},
+            headers={"Authorization": f"Bearer {create_access_token(7)}"},
+        )
+
+    schedule.assert_called_once_with(7, "I only buy Anker products", chat_module._llm)

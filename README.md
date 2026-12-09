@@ -45,7 +45,7 @@ For product search, Elasticsearch runs a search that combines keyword matching a
 1. The frontend calls `POST /session/start` when it loads. The backend creates a `session_id` and sends back a welcome message. This works even if you are not signed in, since every visitor gets a session.
 2. If you sign up or log in (`POST /auth/signup` or `POST /auth/login`), the backend gives you a token. From then on, the frontend sends that token with every request, and the backend uses it to know who you are.
 3. The frontend sends each chat message to `POST /chat` (or `POST /chat/stream` for a streaming reply), along with the session id.
-4. The backend loads the earlier messages for that conversation from Redis. If the conversation has gotten long, older messages are summarized first to keep things short. If you are signed in, the backend also loads what it remembers about your preferences and adds that to the context. Then it hands everything to the LangGraph workflow.
+4. The backend loads the earlier messages for that conversation from Redis. If the conversation has gotten long, older messages are summarized first to keep things short. If you are signed in, the backend also loads what it remembers about your preferences and adds that to the context. Then it hands everything to the LangGraph workflow. After a real reply, signed-in users' messages are also read in the background for any durable preference they state (a brand, a budget, who they shop for, an allergy), which is saved without delaying the reply.
 5. LangGraph looks at your message and decides what kind of message it is:
    - a product question, which goes to the Gemini-powered shopping tool below
    - small talk, which gets a simple reply with no tools involved
@@ -503,7 +503,7 @@ Two causes, both fixed in #130: the classifier prompt had no intent for orders o
 
 ### 5. Long-term memory
 
-A logged-in user's preferences are saved as one note when a conversation is summarised, which happens at 20 messages.
+A logged-in user's preferences are saved as one note. At first this happened only when a conversation was summarised, at 20 messages; it now also happens after each message (see below).
 
 **Does it save the preference?** The real summariser, run on synthetic conversations where the customer states one preference (brand, budget, children's ages, running, latex allergy) among neutral shopping chat:
 
@@ -512,11 +512,22 @@ A logged-in user's preferences are saved as one note when a conversation is summ
 | 24 messages | 5/5 | 5/5 |
 | 8 messages | 0/5 | none saved |
 
-So a preference stated in a short chat is never saved. The notes that were saved also list everything the customer browsed, with the preference near the end.
+So a preference stated in a short chat was never saved. The notes that were saved also listed everything the customer browsed, with the preference near the end.
+
+**The fix: read each message.** After every reply to a signed-in user, a small background call reads the customer's message together with the known notes and saves the result only if the message states a new or corrected durable preference (`update_preferences_from_message` in `conversations.py`; `experiments/memory_per_message.py`). Same five preferences, each stated once in a four-message customer sequence of neutral shopping questions, real Gemini 2.5 Flash:
+
+| Check | Result |
+|---|---|
+| Preference saved from a short chat | 5/5 (was 0/5) |
+| Notes contain only the preference, not the browsing | 5/5 |
+| 12 ordinary shopping messages, nothing to save | 0 saved |
+| Model calls that failed | 0 |
+
+It costs one extra model call per message from a signed-in user, which matters on the free tier. It is a single run, with preferences I wrote in plain statements: a vaguely phrased or contradicted preference was not tested, and neither was two messages updating the notes at once (the last write wins).
 
 **Does a later session use it?** Same question asked with and without a saved preference. Valid trials: the saved preference was used for brand (searched Anker), children's ages and running, and the control without it did not mention the brand or the children (the running control errored). The budget check passed with and without the preference, so it shows nothing, and the allergy trials errored on a Gemini quota limit and are not counted. Seven valid trials in total: a small sample.
 
-Conclusion so far: saving works once it triggers, and the gap is the trigger, not the storage. Extracting preferences earlier is next, followed by a re-run including the failed trials.
+The later-session trials above were run before the fix and are unchanged by it, since they start from a saved note. The budget and allergy trials still need a re-run now that quota is back.
 
 ### 6. End-to-end checks with two accounts
 
