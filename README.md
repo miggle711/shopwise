@@ -288,7 +288,8 @@ The stack must be running: Elasticsearch and Redis for search, Postgres for `get
 - `POST /cart/add` adds an item to the cart (1 to 99 per item; a line holds at most 99)
 - `PATCH /cart/item/{item_id}` changes the quantity of an item in the caller's cart (body: `session_id`, `quantity`; 404 if the item is not in that cart)
 - `DELETE /cart/item/{item_id}?session_id=...` removes an item from the caller's cart (404 if the item is not in that cart)
-- `POST /checkout` places an order from the current cart
+- `POST /addresses` saves a shipping address (up to 10 per user), `GET /addresses/{session_id}` lists them and `DELETE /addresses/{id}?session_id=` removes one that no order uses
+- `POST /checkout` places an order from the current cart, shipping to one of the user's saved addresses
 - `GET /orders/{session_id}` lists past orders
 
 ### Products

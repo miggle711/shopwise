@@ -22,6 +22,7 @@ from sqlalchemy.pool import NullPool
 
 from app.models import AddToCartRequest, CheckoutRequest
 import cart_tools
+from app.routes import addresses as address_routes
 from app.routes import cart as cart_routes
 from db import Base
 from models_db import Address, Cart, CartItem, Order, OrderItem, Payment, Product, User
@@ -74,6 +75,7 @@ async def factory(engine, mocker):
     factory = async_sessionmaker(bind=engine, expire_on_commit=False)
     mocker.patch("app.routes.cart.get_session", lambda: factory())
     mocker.patch("cart_tools.get_session", lambda: factory())
+    mocker.patch("app.routes.addresses.get_session", lambda: factory())
     return factory
 
 
@@ -207,3 +209,17 @@ async def test_simultaneous_agent_tool_adds_all_count(factory):
     async with factory() as s:
         quantity = (await s.execute(select(CartItem.quantity))).scalar_one()
     assert quantity == 5
+
+
+async def test_an_address_used_by_an_order_cannot_be_deleted(factory):
+    """Postgres enforces the RESTRICT foreign key from orders to addresses."""
+    await _seed_product(factory)
+    _, address_id = await _seed_buyer(factory)
+    await cart_routes.add_to_cart(_request(), AddToCartRequest(session_id="buyer", product_id="p1", quantity=1))
+    await cart_routes.checkout(_request(), CheckoutRequest(session_id="buyer", address_id=address_id))
+
+    with pytest.raises(HTTPException) as err:
+        await address_routes.delete_address(_request(), address_id, session_id="buyer")
+
+    assert err.value.status_code == 409
+    assert await _count(factory, Address) == 1

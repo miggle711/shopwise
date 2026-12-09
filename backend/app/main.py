@@ -28,6 +28,7 @@ from db import run_migrations
 from app.routes.chat import router as chat_router
 from app.routes.health import router as health_router
 from app.routes.cart import router as cart_router
+from app.routes.addresses import router as addresses_router
 from app.routes.products import router as products_router
 from app.routes.auth import router as auth_router
 
@@ -120,6 +121,7 @@ async def unhandled_exception_handler(request: Request, exc: Exception):
 app.include_router(chat_router)
 app.include_router(health_router)
 app.include_router(cart_router)
+app.include_router(addresses_router)
 app.include_router(products_router)
 app.include_router(auth_router)
 
