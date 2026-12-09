@@ -1,4 +1,6 @@
-from pydantic import BaseModel, Field
+from typing import Annotated
+
+from pydantic import BaseModel, Field, StringConstraints
 from langchain_core.chat_history import InMemoryChatMessageHistory
 from typing import Optional, TypedDict
 
@@ -130,3 +132,25 @@ class AuthResponse(BaseModel):
     access_token: str
     token_type: str = "bearer"
     user_id: int
+
+
+# Trimmed, non-empty, and capped so a client can't store huge strings.
+_AddressText = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
+
+
+class CreateAddressRequest(BaseModel):
+    session_id: str
+    street: _AddressText
+    city: _AddressText
+    state: Annotated[str, StringConstraints(strip_whitespace=True, max_length=100)] | None = None
+    zip_code: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=20)]
+    country: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
+
+
+class AddressResponse(BaseModel):
+    id: int
+    street: str
+    city: str
+    state: str | None = None
+    zip_code: str
+    country: str
