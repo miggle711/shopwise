@@ -2,6 +2,7 @@ import sys
 import logging
 import os
 import asyncio
+import time
 import uuid
 from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request
@@ -21,8 +22,9 @@ logger = logging.getLogger(__name__)
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
+from app.config import settings
 from app.limiter import limiter
-from search import init_es_index, init_reviews_index
+from search import init_es_index, init_reviews_index, preload_models
 from cache import init_cache_index, init_review_cache_index
 from db import run_migrations
 from app.routes.chat import router as chat_router
@@ -71,6 +73,21 @@ async def _init_with_retry(name: str, init_fn, attempts: int = 3, backoff_second
                 await asyncio.sleep(backoff_seconds)
 
 
+async def _preload_models() -> None:
+    """The embedding model and reranker load here, before the server accepts
+    requests, so no user request waits for them (on Cloud Run, that was the
+    first request after every scale-to-zero). A failure only logs: search then
+    loads them on first use, as before."""
+    if not settings.preload_models:
+        return
+    started = time.monotonic()
+    try:
+        await asyncio.to_thread(preload_models)  # blocking torch work, kept off the event loop
+        logger.info("Search models preloaded in %.1fs", time.monotonic() - started)
+    except Exception as e:
+        logger.warning("Model preload failed, they will load on first search: %s", e)
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     # Runs on uvicorn's actual event loop (unlike a module-level
@@ -80,6 +97,7 @@ async def lifespan(app: FastAPI):
     await _init_with_retry("Elasticsearch reviews index init", init_reviews_index)
     await _init_with_retry("Redis cache index init", init_cache_index)
     await _init_with_retry("Redis review cache index init", init_review_cache_index)
+    await _preload_models()
     yield
 
 

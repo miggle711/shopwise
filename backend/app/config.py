@@ -29,6 +29,9 @@ class Settings(BaseSettings):
     # Shared key for catalog writes (POST/PATCH/DELETE /products), sent as X-Admin-Key.
     # Empty means those routes are off.
     admin_api_key: str = ""
+    # Load the search models at startup instead of on the first search. Turn off to
+    # start faster in a dev loop that never searches.
+    preload_models: bool = True
     chat_rate_limit: str = "20/minute"  # tightened via env var on the public demo deploy
 
     class Config:

@@ -46,6 +46,15 @@ def get_embedding_model():
     return _embedding_model
 
 
+def preload_models() -> None:
+    """Loads both models and runs one tiny prediction through each, so the first
+    real search doesn't pay for the load or for the first-run setup. Blocking:
+    call it from a thread. Without this, the first search after a cold start took
+    several extra seconds and pushed memory up while a user was waiting."""
+    get_embedding_model().encode("warm up", normalize_embeddings=True)
+    get_reranker().predict([("warm up", "warm up")])
+
+
 async def init_es_index() -> None:
     es = get_es()
     if await es.indices.exists(index=ES_INDEX):
